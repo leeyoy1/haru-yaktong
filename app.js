@@ -1,5 +1,5 @@
 import * as L from './logic.js';
-import { art, icon, sign } from './art.js';
+import { face, art, icon, sign } from './art.js';
 import { signsOf, lineSigns, rxSigns, rxSigns1, rxWho } from './signs.js';
 import { indexOf, readBag, CLEAR } from './bag.js';
 
@@ -139,7 +139,7 @@ function reopen(c) {
 function renderShelf() {
   const el = $('#shelf'), sorted = [...S.meds].sort((a, b) => (a.exp || '9') < (b.exp || '9') ? -1 : 1), use = sorted.filter(m => m.slots.length && !ended(m)), rest = sorted.filter(m => !m.slots.length), old = sorted.filter(ended);
   const over = S.meds.filter(m => L.expiry(m.exp, now).k === 'over'), soon = S.meds.filter(m => L.expiry(m.exp, now).k === 'soon');
-  const list = (h, a) => a.length ? `<h2>${h}</h2><div class="cab"><ul>${a.map(m => { const k = L.expiry(m.exp, now).k; return `<li><button type="button" class="item" data-med="${m.id}">${pic(m)}<i></i><span>${nameHtml(m)}${m.kind ? `<small>${esc(m.kind)}</small>` : ''}${k === 'none' ? '' : `<span class="tag" data-k="${k}">${expText(m)}</span>`}<small class="see">설명 보기</small></span></button></li>`; }).join('')}</ul></div>` : '';
+  const list = (h, a) => a.length ? `<h2>${h}</h2><div class="cab"><ul>${a.map(m => { const k = L.expiry(m.exp, now).k; return `<li><button type="button" class="item" data-med="${m.id}">${pic(m)}<i></i><span>${nameHtml(m)}${m.kind ? `<small>${esc(m.kind)}</small>` : ''}${m.mark ? `<small class="mk">${esc(L.markText(m.mark))}</small>` : ''}${k === 'none' ? '' : `<span class="tag" data-k="${k}">${expText(m)}</span>`}<small class="see">설명 보기</small></span></button></li>`; }).join('')}</ul></div>` : '';
   el.innerHTML = `<h1>우리 집 약장</h1>${S.meds.length ? `<div class="two"><button type="button" class="btn line" data-go="paper">${icon('paper')}병원에 보여 주기</button><button type="button" class="btn line" data-go="give">${icon('send')}가족에게 보내기</button></div>` : ''}<button type="button" class="btn line ask" data-go="look">${icon('find')}약 설명과 조심할 점 찾기</button>${over.length ? `<p class="alert"><b>기한이 지난 약이 ${over.length}개 있어요.</b> 버리는 곳은 동네마다 달라요. 약국이나 주민센터에 물어보세요.</p>` : ''}${soon.length ? `<p class="alert soft">기한이 ${L.SOON}일 안으로 남은 약이 ${soon.length}개 있어요.</p>` : ''}
     ${S.meds.length ? list('먹고 있는 약', use) + list('상비약', rest) + list('다 먹은 약', old) : `<div class="cab empty"><p>아직 비어 있어요. 집에 있는 약을 넣어 두면 유효기간이 다 된 약을 알려 드려요.</p></div>`}`;
 }
@@ -183,13 +183,16 @@ async function openCode(code, exp, look) {
 // 낱알식별 자료가 없는 알약은 색을 모른다. 아무 색이나 칠하면 다른 약으로 알 수 있어 하양으로 두고 사람이 고르게 한다
 const KIND_COLOR = { bottle: 5, sachet: 1, tube: 6, patch: 2, drop: 5, pack: 3 };
 const fresh = (it, exp = '') => L.cleanMed({ item: it[0], name: it[1], maker: it[2], shape: it[3], rx: it[4], exp, ...lookFrom(it), start: now });
-function lookFrom(it) { const real = it.length > 5; return { shape: it[3], color: real ? it[5] : KIND_COLOR[it[3]] || 0, color2: real ? it[6] : -1, look: real ? 2 : 1, kind: it[7] || '' }; }
+function lookFrom(it) { const real = it.length > 5; return { shape: it[3], color: real ? it[5] : KIND_COLOR[it[3]] || 0, color2: real ? it[6] : -1, look: real ? 2 : 1, kind: it[7] || '', mark: it[8] || '' }; }
+// 「갈색과 하양, 캡슐, 앞 VTRS PGN 75」. 낱알식별 자료가 있는 약만
+const seenText = o => o.look !== 2 ? '' : [L.colorText(L.COLOR_NAME[o.color], L.COLOR_NAME[o.color2]), SHAPE_NAME[o.shape], L.markText(o.mark)].filter(Boolean).join(', ');
 // 낱알식별 자료가 들어오기 전에 넣은 약: 그림을 손대지 않은 것만 진짜 모양과 색으로 바꾼다
 async function freshen() {
-  if (!S.meds.some(m => !m.look || m.kind === null)) return;
+  if (!S.meds.some(m => !m.look || m.kind === null || m.mark === null)) return;
   let all; try { all = await names(); } catch { return; }
   const by = new Map(all.list.map(x => [x[0], x]));
   S.meds = S.meds.map(m => { if (m.look) return m.kind === null ? { ...m, kind: by.get(m.item)?.[7] || '' } : m; const it = by.get(m.item), plain = m.color === 0 && ['round', 'capsule', 'pack', 'oval'].includes(m.shape); return it?.length > 5 && plain ? { ...m, ...lookFrom(it) } : { ...m, look: 1, kind: it?.[7] || '' }; });
+  S.meds = S.meds.map(m => m.mark === null ? { ...m, mark: by.get(m.item)?.[8] || '' } : m);
   if (save()) { renderToday(); renderShelf(); }
 }
 // 약 이야기(생김새와 쉬운 설명)는 번호 끝 두 자리로 나눈 묶음에서 그때 받는다
@@ -202,7 +205,7 @@ function adder() { sheet('어떤 약을 넣을까요?', ways() + `<button type="
 // 약통에 넣지 않고 먹어도 되는지, 무엇을 조심하는지만 본다
 const look = () => finder({ look: true });
 function peek(it) {
-  const m = fresh(it), n = L.splitName(m.name), el = sheet('약 설명', `<div class="who">${pic(m)}<div><h3>${esc(n.title)} ${esc(n.dose)}</h3>${m.kind ? `<p><b>${esc(m.kind)}</b></p>` : ''}<p class="muted small">${esc(m.name)}</p></div></div><div id="story" class="easy"></div>
+  const m = fresh(it), n = L.splitName(m.name), el = sheet('약 설명', `<div class="who">${pic(m)}<div><h3>${esc(n.title)} ${esc(n.dose)}</h3>${m.kind ? `<p><b>${esc(m.kind)}</b></p>` : ''}<p class="muted small">${esc(m.name)}</p></div></div>${looksAt(m)}<div id="story" class="easy"></div>
     <a class="btn line" target="_blank" rel="noopener noreferrer" href="https://nedrug.mfds.go.kr/pbp/CCBBB01/getItemDetail?itemSeq=${m.item}">${icon('out')}식약처에서 전체 설명서 보기</a><button type="button" class="btn" id="put">내 약통에 넣기</button>`);
   $('#put', el).onclick = () => form(m); tellStory(m, $('#story', el));
 }
@@ -221,7 +224,7 @@ function finder({ exp = '', msg = '', look = false } = {}) {
     if (my !== turn) return;
     found = L.search(all.list, v);
     $('#fs', el).textContent = (found.length ? found.length >= 40 ? '많이 나왔어요. 이름을 더 적으면 줄어요.' : `${found.length}개를 찾았어요.${new Set(found.map(x => L.splitName(x[1]).title)).size < found.length ? ' 숫자(mg)까지 약 봉투와 같은 것을 누르세요.' : ''}` : '찾지 못했어요. 띄어쓰기 없이 앞 글자만 적어 보세요.') ;
-    $('#fr', el).innerHTML = found.map((it, i) => `<li><button type="button" data-i="${i}">${pic(lookFrom(it))}<span>${nameHtml({ name: it[1] })}<small>${esc([it[7], L.splitName(it[1]).sub, it[2]].filter(Boolean).join(', '))}</small></span></button></li>`).join('');
+    $('#fr', el).innerHTML = found.map((it, i) => `<li><button type="button" data-i="${i}">${pic(lookFrom(it))}<span>${nameHtml({ name: it[1] })}<small>${esc([it[7], L.splitName(it[1]).sub, it[2]].filter(Boolean).join(', '))}</small>${it.length > 5 ? `<small>${esc(seenText(lookFrom(it)))}</small>` : ''}</span></button></li>`).join('');
   };
   $('#fr', el).onclick = e => { const b = e.target.closest('[data-i]'); if (b) look ? peek(found[+b.dataset.i]) : form(fresh(found[+b.dataset.i], exp)); };
   q.focus();
@@ -294,7 +297,7 @@ function cutter(src, deg, tilt) {
 function review({ drugs, lost, clear }, cut) {
   const again = `<button type="button" class="btn line" data-go="photo">${icon('cam')}다시 찍기</button>`, blur = clear < CLEAR;
   if (!drugs.length) { sheet('약을 찾지 못했어요', `<p>${blur ? '글자가 흐려서 읽지 못했어요. 밝은 곳에서 두 손으로 잡고 다시 찍어 주세요.' : '사진에서 약 이름을 찾지 못했어요. 약 이름이 적힌 쪽을 찍어 주세요.'}</p><div class="stack">${again}</div><p class="or">사진 대신 이렇게 넣을 수도 있어요.</p>${ways()}`); $('#dlg .ways [data-go=photo]').remove(); return; }
-  const have = it => S.meds.some(m => m.item === it[0] && !ended(m)), label = it => `<b>${nameHtml({ name: it[1] }).slice(3, -4)}</b><small>${esc([it[7], it[2]].filter(Boolean).join(', '))}</small>`;
+  const have = it => S.meds.some(m => m.item === it[0] && !ended(m)), label = it => `<b>${nameHtml({ name: it[1] }).slice(3, -4)}</b><small>${esc([it[7], it[2]].filter(Boolean).join(', '))}</small>${it.length > 5 ? `<small>${esc(seenText(lookFrom(it)))}</small>` : ''}`;
   const el = sheet('사진과 같은지 봐 주세요', `<form id="bf" class="db" novalidate>${blur ? `<div class="alert soft stack"><p><b>글자가 흐려요.</b> 다시 찍으면 더 잘 읽혀요. 빠진 약이 있을 수 있어요.</p>${again}</div>` : ''}
     <p>약 <b>${drugs.length}가지</b>를 찾았어요. 봉투에 적힌 가짓수와 같은지 세어 보고, 이름과 <b>숫자(mg)</b>가 사진과 같은지 하나씩 봐 주세요.</p>
     <ul class="bag">${drugs.map((d, i) => `<li data-i="${i}"${d.sure ? '' : ' data-ask data-off'}><div class="shots">${d.spans.map((s, k) => `<img class="shot" src="${cut(s)}" alt="${k ? '사진에서 이름 옆에 적힌 것' : `사진에서 읽은 글자: ${esc(d.line.t)}`}">`).join('')}</div>
@@ -386,7 +389,7 @@ function form(m, edit = false, bag = false) {
 
 function detail(id, slot) {
   const m = S.meds.find(x => x.id === id); if (!m) return; const b = slot && L.dayBox(S.meds, S.log, day).find(x => x.slot === slot), took = b && !b.left.includes(m); const n = L.splitName(m.name), x = expText(m);
-  const el = sheet('약 살펴보기', `<div class="who">${pic(m)}<div><h3>${esc(n.title)} ${esc(n.dose)}</h3>${m.kind ? `<p><b>${esc(m.kind)}</b></p>` : ''}${m.item ? `<p class="muted small">${esc(m.name)}</p>` : ''}</div></div>
+  const el = sheet('약 살펴보기', `<div class="who">${pic(m)}<div><h3>${esc(n.title)} ${esc(n.dose)}</h3>${m.kind ? `<p><b>${esc(m.kind)}</b></p>` : ''}${m.item ? `<p class="muted small">${esc(m.name)}</p>` : ''}</div></div>${looksAt(m)}
     ${b && b.list.length > 1 ? `<button type="button" class="btn line" id="one">${took ? '안 먹은 것으로 되돌리기' : '이 약만 먹었어요'}</button>` : ''}
     <ul class="stack"><li><b>먹는 때</b><br>${esc(whenText(m))}${m.qty ? `, 한 번에 ${esc(m.qty)}` : ''}${m.end ? `<br>${ymd(m.end)}까지` : ''}</li>${m.exp || !m.slots.length ? `<li><b>유효기간</b><br>${m.exp ? `${ymd(m.exp)} <span class="tag" data-k="${L.expiry(m.exp, now).k}">${x}</span>` : '아직 안 적었어요. 「고치기」에서 적어 두면 지나기 전에 알려 드려요.'}</li>` : ''}</ul>
     <div id="story" class="easy"></div>
@@ -471,15 +474,21 @@ function rxStory(x, d, m) {
 }
 // 식약처가 쓴 글을 고치지 않고 그대로 보여 준다
 const EASY = ['어디에 쓰는 약이에요?', '어떻게 먹어요?', '먹기 전에 꼭 알아 두세요', '조심할 점', '같이 먹을 때 조심할 약과 음식', '이런 증상이 생길 수 있어요', '어떻게 두어요?'];
+// 앞뒤 그림이 들어설 자리. 자료가 있는 약이면 미리 비워 두어, 뒤늦게 들어오며 단추를 밀어내지 않게 한다
+const looksAt = m => m.item ? `<section class="looks" id="looks" aria-label="이렇게 생겼어요"${m.look === 2 ? ' data-wait' : ''}></section>` : '';
+function showLooks(p, m) {
+  const box = $('#looks'); if (!box) return; box.removeAttribute('data-wait'); if (!p) { box.innerHTML = ''; return; }
+  const [shape, c1, c2, len, f, b, lf, lb] = p, tone = c => { const [a, clear] = String(c || '').split(',').map(x => x.trim()); return a === '투명' ? '투명' : clear === '투명' ? `투명한 ${a}` : clear ? L.colorText(a, clear) : a; }, no = c => Math.max(0, L.COLOR_NAME.indexOf(String(c || '').split(',')[0].trim())), cap = m.shape === 'capsule', word = { 원형: '둥근 모양', 타원형: '타원 모양', 장방형: '길쭉한 모양', 삼각형: '세모 모양', 사각형: '네모 모양' }[shape] || (shape && shape !== '기타' ? shape.replace(/형$/, '') + ' 모양' : '');
+  const side = (t, name, like) => { const w = L.markWords(t, like); return `<figure>${face(shape, cap, no(c1), cap ? no(c2 || c1) : -1, t, `${name}면, ${w || '글자 없음'}`)}<figcaption><b>${name}</b> ${esc(w || '글자 없음')}</figcaption></figure>`; };
+  box.innerHTML = `<h3>이렇게 생겼어요</h3><div class="sides">${f || b ? side(f, '앞', lf) + side(b, '뒤', lb) : side('', '앞뒤', '')}</div><p><b>${esc([L.colorText(tone(c1), tone(c2)), word, len && `긴\u00a0쪽\u00a0${len}mm`].filter(Boolean).join(', '))}</b></p><p class="muted small">식약처 자료로 그린 그림이라 글자 자리는 조금 다를 수 있어요. 가진 약과 다르게 생겼으면 먹기 전에 약국에 물어보세요.</p>`;
+}
 async function tellStory(m, box) {
   box.innerHTML = '<p class="muted small" role="status">약 설명을 불러오는 중이에요.</p>';
-  let s; try { s = await story(m.item); } catch { if (box.isConnected) box.innerHTML = '<p class="muted small">약 설명을 받지 못했어요. 인터넷 연결을 확인해 주세요.</p>'; return; }
-  if (!box.isConnected) return;
-  const [shape, c1, c2, len, front, back] = s.p || [], word = { 원형: '둥근 모양', 타원형: '타원 모양', 장방형: '길쭉한 모양' }[shape] || (shape && shape !== '기타' ? shape.replace(/형$/, '') + ' 모양' : '');
-  const seen = s.p ? `<div><h3>생김새</h3><p>${esc([[c1, c2].filter(Boolean).join('과 '), word, len && `긴 쪽 ${len}mm`].filter(Boolean).join(', '))}${front || back ? `\n새겨진 글자: ${esc([front && '앞 ' + front, back && '뒤 ' + back].filter(Boolean).join(', '))}` : ''}</p></div>` : '';
+  let s; try { s = await story(m.item); } catch { if (box.isConnected) { showLooks(); box.innerHTML = '<p class="muted small">약 설명을 받지 못했어요. 인터넷 연결을 확인해 주세요.</p>'; } return; }
+  if (!box.isConnected) return; showLooks(s.p, m);
   const parts = s.x || s.d ? rxStory(s.x || {}, s.d, m) : s.e ? signBox(signsOf(s.e)) + s.e.map((t, i) => t ? (i === 0 ? `<div><h3>${EASY[0]}</h3><p>${esc(t)}</p></div>` : `<details><summary>${EASY[i]}</summary><div><div>${i === 1 ? `<p>${esc(t)}</p>` : lined(t, i)}</div></div></details>`) : '').join('') + '<p class="muted small">식약처 e약은요의 글이에요. 약 봉투에 적힌 것과 다르면 봉투를 따르세요.</p>'
     : `<p class="muted small">이 약은 쉬운 설명과 주의 그림이 없어요. <b>조심할 것이 없다는 뜻이 아니에요.</b> 아래에서 식약처의 전체 설명서를 볼 수 있어요.</p>`;
-  box.innerHTML = parts + seen + (m.maker ? `<div><h3>만든 곳</h3><p>${esc(m.maker)}${m.rx < 2 ? `, ${m.rx ? '전문의약품' : '일반의약품'}` : ''}</p></div>` : '');
+  box.innerHTML = parts + (m.maker ? `<div><h3>만든 곳</h3><p>${esc(m.maker)}${m.rx < 2 ? `, ${m.rx ? '전문의약품' : '일반의약품'}` : ''}</p></div>` : '');
 }
 
 // ---- 설정 ----

@@ -1,7 +1,7 @@
 // 약 그림. 색은 style.css의 [data-c]가 --c(몸), --e(테두리)로 준다. 캡슐의 다른 쪽 반은 [data-c2]의 --c2, --e2
 const A = {
-  round: '<g transform="translate(0 -2.200)"><g transform="translate(0 4.500)"><circle cx="32" cy="32" r="20" class="b t"/></g><circle cx="32" cy="32" r="20" class="b"/><path d="M18 32h28" class="l"/><path d="M20 24a15 15 0 0 1 9-7" class="h"/></g>',
-  oval: '<g transform="translate(0 -2.200)"><g transform="rotate(-24 32 32)"><g transform="translate(-1.900 4.100)"><rect x="8" y="20" width="48" height="24" rx="12" class="b t"/></g><rect x="8" y="20" width="48" height="24" rx="12" class="b"/><path d="M32 21v22" class="l"/><path d="M16 27q4-3 9-3" class="h"/></g></g>',
+  round: '<g transform="translate(0 -2.200)"><g transform="translate(0 4.500)"><circle cx="32" cy="32" r="20" class="b t"/></g><circle cx="32" cy="32" r="20" class="b"/><path d="M20 24a15 15 0 0 1 9-7" class="h"/></g>',
+  oval: '<g transform="translate(0 -2.200)"><g transform="rotate(-24 32 32)"><g transform="translate(-1.900 4.100)"><rect x="8" y="20" width="48" height="24" rx="12" class="b t"/></g><rect x="8" y="20" width="48" height="24" rx="12" class="b"/><path d="M16 27q4-3 9-3" class="h"/></g></g>',
   capsule: '<g transform="rotate(-32 32 32)"><path d="M32 20h13a12 12 0 0 1 0 24H32z" class="b2"/><path d="M32 20H19a12 12 0 0 0 0 24h13z" class="b"/><path d="M16 27q3-3 9-3" class="h"/></g>',
   bottle: '<rect x="24" y="6" width="16" height="10" rx="2.5" class="w"/><path d="M26 16h12v4q8 3 8 11v22q0 5-5 5H23q-5 0-5-5V31q0-8 8-11z" class="b"/><rect x="18" y="34" width="28" height="14" class="w"/><path d="M23 41h18" class="l"/>',
   sachet: '<path d="M15 10l4.250 4 4.250-4 4.250 4 4.250-4 4.250 4 4.250-4 4.250 4 4.250-4v44H15z" class="b"/><rect x="21" y="24" width="22" height="16" rx="2" class="w"/><path d="M25 32h14" class="l"/>',
@@ -24,6 +24,28 @@ const I = {
   cal: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>', bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4"/>', back: '<path d="M15 5l-7 7 7 7"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', go: '<path d="M9 5l7 7-7 7"/>', out: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', bulb: '<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0q-1 1-1 2H9q0-1-1-2z"/>',
 };
+// 알약의 한 면을 새겨진 글자와 함께 크게. 식약처 낱알식별 자료의 모양, 색, 글자로만 그린다. [몸, 글자 자리의 가운데 y, 폭, 높이]
+const BODY = {
+  원형: ['<circle cx="60" cy="40" r="36"/>', 40, 58, 46], 타원형: ['<ellipse cx="60" cy="40" rx="56" ry="31"/>', 40, 90, 38], 장방형: ['<rect x="4" y="15" width="112" height="50" rx="25"/>', 40, 94, 38], 사각형: ['<rect x="26" y="6" width="68" height="68" rx="10"/>', 40, 58, 50], 마름모형: ['<path d="M60 3l50 37-50 37-50-37z"/>', 40, 58, 30],
+  삼각형: ['<path d="M60 5q4 0 6 4l32 56q4 9-6 10H28q-10-1-6-10L54 9q2-4 6-4z"/>', 53, 48, 28], 오각형: ['<path d="M60 4l38 27-14 45H36L22 31z"/>', 43, 54, 40], 육각형: ['<path d="M34 7h52l22 33-22 33H34L12 40z"/>', 40, 70, 46], 팔각형: ['<path d="M45 4h30l21 21v30L75 76H45L24 55V25z"/>', 40, 60, 48],
+};
+const CAP = '<path d="M60 15H29a25 25 0 0 0 0 50h31z"/><path d="M60 15h31a25 25 0 0 1 0 50H60z" class="b2"/>';
+const wide = c => /[MW@%&]/.test(c) ? .95 : /[Ilij.']/.test(c) ? .36 : /[A-ZΛ]/.test(c) ? .74 : /[가-힣ㄱ-ㅎ]/.test(c) ? 1 : .64, wordW = w => w === '마크' ? 1.1 : [...w].reduce((a, c) => a + wide(c), 0), lineW = l => l.reduce((a, w) => a + wordW(w), 0) + .34 * (l.length - 1);
+const breaks = (w, k) => k === 1 ? [[w]] : w.length < k ? [] : Array.from({ length: w.length - k + 1 }, (_, i) => breaks(w.slice(i + 1), k - 1).map(r => [w.slice(0, i + 1), ...r])).flat();
+// 글을 상자에 맞는 가장 큰 크기로 한 줄에서 세 줄까지 나눠 앉힌다. 너무 작아지면 null(글은 그림 아래에 따로 있다)
+export function fit(t, w, h) { const words = t.replace(/마크/g, ' 마크 ').split(' ').filter(Boolean); if (!words.length) return []; let best = null; for (let k = 1; k <= Math.min(3, words.length); k++) for (const ls of breaks(words, k)) { const s = Math.min(w / Math.max(...ls.map(lineW)), h / (k * 1.12), 25); if (!best || s > best.s) best = { s, ls }; } return best.s < 5 ? null : best; }
+const xml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), r1 = x => Math.round(x * 10) / 10;
+function write(t, cx, cy, w, h) {
+  const f = fit(t, w, h); if (!f) return null; if (!f.ls) return '';
+  return f.ls.map((l, i) => { let x = cx - lineW(l) * f.s / 2; const y = cy + (i - (f.ls.length - 1) / 2) * f.s * 1.12; return l.map(word => { const W = wordW(word) * f.s, at = x; x += W + .34 * f.s; return word === '마크' ? `<circle cx="${r1(at + W / 2)}" cy="${r1(y)}" r="${r1(f.s * .44)}" class="mk"/>` : `<text x="${r1(at)}" y="${r1(y + f.s * .36)}" font-size="${r1(f.s)}" textLength="${r1(W)}" lengthAdjust="spacingAndGlyphs">${xml(word)}</text>`; }).join(''); }).join('');
+}
+export function face(shape, capsule, color, color2, t, label) {
+  const b = BODY[shape]; if (!b) return ''; const [body, y, w, h] = b, parts = t.split(/[|╋]/).map(s => s.trim()); while (parts.length > 2 && !parts.at(-1)) parts.pop(); while (parts.length > 2 && !parts[0]) parts.shift(); const n = parts.length, four = t.includes('╋') || n > 3 || (t.match(/\|/g) || []).length > 3; let lines = '', text;
+  if (n === 1) text = [write(parts[0], 60, y, w, h)];
+  else if (four) { lines = `<path d="M60 ${y - h / 2 - 4}v${h + 8}M${60 - w / 2} ${y}h${w}"/>`; const q = parts.filter(Boolean); text = q.length === 1 ? [write(q[0], 60 - w / 4, y - h / 4, w * .42, h * .4)] : q.map((s, i) => write(s, 60 + (i % 2 ? 1 : -1) * w / 4, y + (i < 2 ? -1 : 1) * h / 4, w * .42, h * .4)); }
+  else { const c = w / n; lines = `<path d="${parts.slice(1).map((_, i) => `M${r1(60 - w / 2 + c * (i + 1))} ${y - h / 2 - 5}v${h + 10}`).join('')}"/>`; text = parts.map((s, i) => write(s, 60 - w / 2 + c * (i + .5), y, c * .86, h)); }
+  return `<svg class="face" data-c="${color}"${color2 >= 0 ? ` data-c2="${color2}"` : ''} viewBox="0 0 120 80" role="img" aria-label="${xml(label)}"><g class="bd">${capsule && shape === '장방형' ? CAP : body}</g><g class="cut">${lines}</g><g class="tx">${text.some(x => x === null) ? '' : text.join('')}</g></svg>`;
+}
 export const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 // 주의 그림. 하지 말라는 것은 빨간 동그라미에 빗금, 먼저 물을 것은 노란 세모, 멈출 것은 여덟모, 두는 법은 네모. 색을 못 가려도 모양으로 안다
 const G = {

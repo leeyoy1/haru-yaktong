@@ -143,6 +143,15 @@ function sched(m) {
     : r.k === 'month' && Number.isInteger(r.d) && r.d > 0 && r.d < 32 ? { k: 'month', d: r.d } : { k: 'day' };
   return { slots: Array.isArray(m.slots) ? SLOTS.filter(s => m.slots.includes(s)) : [], rep, start, end: isDate(m.end) && m.end >= start ? m.end : '' };
 }
+// 새겨진 것을 말로. 자료의 |는 나누는 줄, ╋는 십자로 나누는 줄, 「마크」는 회사 마크다. like는 그 마크가 닮은 글자
+export function markWords(t, like = '') {
+  const s = String(t || ''), w = s.replace(/[|╋]/g, ' ').replace(/마크/g, ` 회사 마크${like ? `(${like} 모양)` : ''} `).replace(/\s+/g, ' ').trim();
+  return [w, /╋/.test(s) ? '십자로 나누는 줄' : /\|/.test(s) ? '나누는 줄' : ''].filter(Boolean).join(', ');
+}
+// 목록에 적는 짧은 말. 나누는 줄은 자세한 화면에서만 말한다
+export const markText = m => { const [f, b] = String(m || '').split('\t').map(x => markWords(x.replace(/[|╋]/g, ' '))); return [f && '앞 ' + f, b && '뒤 ' + b].filter(Boolean).join(', '); };
+const and = (a, b) => a + ((a.charCodeAt(a.length - 1) - 44032) % 28 ? '과 ' : '와 ') + b;
+export const colorText = (a, b) => a && b && a !== b ? and(a, b) : a || b || '';
 export function cleanMed(m) {
   if (!m || typeof m !== 'object') return null;
   const name = str(m.name, 200).trim(); if (!name) return null;
@@ -150,6 +159,7 @@ export function cleanMed(m) {
   return {
     id: typeof m.id === 'string' && /^[a-z0-9-]{1,40}$/.test(m.id) ? m.id : newId(), item: /^\d{1,12}$/.test(m.item) ? m.item : '', name, maker: str(m.maker, 80), rx: [0, 1].includes(m.rx) ? m.rx : 2,
     shape: SHAPES.includes(m.shape) ? m.shape : 'pack', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : 0, color2: Number.isInteger(m.color2) && m.color2 >= 0 && m.color2 < COLORS ? m.color2 : -1,
+    mark: typeof m.mark === 'string' ? str(m.mark, 90) : /^\d{1,12}$/.test(m.item) ? null : '', // 앞뒤에 새겨진 글자. 탭으로 가른다
     kind: typeof m.kind === 'string' ? str(m.kind, 20) : /^\d{1,12}$/.test(m.item) ? null : '', // null이면 아직 안 찾아본 것
     look: [1, 2].includes(m.look) ? m.look : 0, // 그림: 0 아직 안 맞춰 봄, 1 짐작이거나 사람이 고름, 2 식약처 자료
     ...sched(m), was, qty: str(m.qty, 20).trim(), exp: isDate(m.exp) ? m.exp : '',

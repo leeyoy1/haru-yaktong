@@ -1,0 +1,154 @@
+// 화면과 상관없는 셈. 브라우저, 자료만들기.mjs, 검사.mjs가 함께 쓴다.
+export const SLOTS = ['am', 'noon', 'pm', 'night'];
+export const SLOT_NAME = { am: '아침', noon: '점심', pm: '저녁', night: '자기 전' };
+export const SHAPES = ['round', 'oval', 'capsule', 'bottle', 'sachet', 'tube', 'patch', 'drop', 'pack'];
+export const COLORS = 8;
+export const SOON = 30; // 유효기간이 이만큼 안으로 남으면 알린다(일)
+const DAY = 864e5;
+
+const p2 = n => String(n).padStart(2, '0');
+const utc = d => Date.parse(d + 'T00:00:00Z');
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+export const isDate = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(utc(d)) && iso(utc(d)) === d;
+export const addDays = (d, n) => iso(utc(d) + n * DAY);
+export const daysTo = (a, b) => Math.round((utc(b) - utc(a)) / DAY);
+export const weekday = d => new Date(utc(d)).getUTCDay();
+export const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+// 새벽 3시까지는 전날로 친다. 자정 넘어 먹은 「자기 전」 약이 다음 날 칸에 들어가지 않게.
+export function today(now = new Date()) { const d = new Date(now.getTime() - 3 * 36e5); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
+export const clock = (now = new Date()) => `${p2(now.getHours())}:${p2(now.getMinutes())}`;
+export const slotNow = h => h >= 3 && h < 11 ? 'am' : h >= 11 && h < 16 ? 'noon' : h >= 16 && h < 21 ? 'pm' : 'night';
+
+// ---- 먹는 날 ----
+export function due(m, d) {
+  if (!m.slots.length || d < m.start || (m.end && d > m.end)) return false;
+  const r = m.rep;
+  if (r.k === 'week') return r.d.includes(weekday(d));
+  if (r.k === 'n') return daysTo(m.start, d) % r.n === 0;
+  if (r.k === 'month') { const [y, mo, day] = d.split('-').map(Number); return day === Math.min(r.d, lastDay(y, mo)); }
+  return true;
+}
+// 하루의 칸: 칸마다 먹을 약과 먹은 약. 뚜껑을 닫은 뒤 약을 더 넣으면 그 약만 남아 다시 열린다.
+export function dayBox(meds, log, d) {
+  return SLOTS.map(slot => {
+    const list = meds.filter(m => m.slots.includes(slot) && due(m, d)), rec = log[d]?.[slot];
+    const left = list.filter(m => !rec?.ids.includes(m.id));
+    return { slot, list, left, done: list.length > 0 && !left.length, time: rec?.t || '' };
+  });
+}
+export function expiry(exp, d) {
+  if (!exp) return { k: 'none' };
+  const n = daysTo(d, exp);
+  return { k: n < 0 ? 'over' : n <= SOON ? 'soon' : 'ok', n };
+}
+
+// ---- 이름 ----
+const short = s => s.replace(/밀리그[람램]/g, 'mg').replace(/마이크로그[람램]/g, '㎍').replace(/밀리리터/g, 'mL').replace(/(\d)그[람램]/g, '$1g').replace(/퍼센트/g, '%');
+export const norm = s => short(String(s)).toLowerCase().replace(/캅셀/g, '캡슐').replace(/[\s·,\-_()（）[\]]/g, '');
+// 「타이레놀정500밀리그람(아세트아미노펜)」 → 타이레놀정 / 500mg / 아세트아미노펜. 뜻이 바뀌지 않게 단위만 줄인다.
+export function splitName(full) {
+  const m = /^([^(（]+)(.*)$/s.exec(full.trim()) || [0, full, ''];
+  const sub = [...m[2].matchAll(/[(（]([^()（）]+)[)）]/g)].map(x => x[1]).filter(x => !/수출/.test(x)).join(', ');
+  const q = /^(.*?[^\d.,/])(\d[\d.,/]*\s*(?:mg|㎍|mL|g|%).*)$/i.exec(short(m[1].trim()));
+  return { title: q ? q[1].trim() : m[1].trim(), dose: q ? q[2].trim() : '', sub };
+}
+export function shapeOf(text) {
+  const t = String(text);
+  return /점안|점이|점비/.test(t) ? 'drop' : /캡슐|캅셀/.test(t) ? 'capsule' : /산제|과립|세립|건조시럽|가루/.test(t) ? 'sachet'
+    : /시럽|현탁|내복액|액제|내용액|엘릭서|드링크|분무|스프레이|액$/.test(t) ? 'bottle' : /연고|크림|겔|로션|안연고/.test(t) ? 'tube'
+    : /패치|플라스타|카타플라|첩부|파스|패취|밴드/.test(t) ? 'patch' : /주사|수액|키트/.test(t) ? 'pack' : /장방형|타원형/.test(t) ? 'oval' : /정/.test(t) ? 'round' : 'pack';
+}
+// list: [품목기준코드, 이름, 업체, 모양, 0 일반 / 1 전문 / 2 모름]
+export function search(list, q, max = 40) {
+  // 「타이레놀 500mg」도 「타이레놀정500밀리그람」을 찾게, 띄어쓰기와 숫자 앞에서 끊어 낱말마다 본다
+  const ks = String(q).split(/\s+|(?<=[^\d.,\s])(?=\d)/).map(norm).filter(Boolean), k = ks[0]; if (!k) return [];
+  // 숫자는 앞이 이어지지 않아야 맞은 것이다. 「5」로 2.5mg이나 15mg이 나오면 함량을 잘못 고른다
+  const has = (n, x) => { if (!/^\d/.test(x)) return n.includes(x); for (let i = n.indexOf(x); i >= 0; i = n.indexOf(x, i + 1)) if (!/[\d.,]/.test(n[i - 1] || '')) return true; return false; }, hit = [];
+  for (const it of list) {
+    const n = it.n ??= norm(it[1]), i = n.indexOf(k);
+    if (i < 0 || !ks.every(x => has(n, x))) continue;
+    const head = norm(it[1].split(/[(（]/)[0]);
+    hit.push([i === 0 ? 0 : head.includes(k) ? 1 : 2, splitName(it[1]).title.length, it]); // 군더더기 없는 이름부터
+  }
+  return hit.sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2][1] < b[2][1] ? -1 : 1)).slice(0, max).map(h => h[2]);
+}
+
+// ---- 바코드 ----
+export function eanOk(c) { if (!/^\d{13}$/.test(c)) return false; let s = 0; for (let i = 0; i < 12; i++) s += c[i] * (i % 2 ? 3 : 1); return (10 - s % 10) % 10 === +c[12]; }
+// 상자 바코드(13자리)와, 유효기간이 함께 든 GS1 바코드를 읽는다
+export function parseCode(text) {
+  const t = String(text).trim(), plain = t.replace(/[\s-]/g, '');
+  if (eanOk(plain)) return { code: plain, exp: '' };
+  const ai = {};
+  if (t.startsWith('(')) for (const m of t.matchAll(/\((\d{2,4})\)([^(]*)/g)) ai[m[1]] = m[2].trim();
+  else {
+    let s = t.replace(/^\][a-zA-Z]\d/, '').replace(/^\x1d/, '');
+    while (s) {
+      const k = s.slice(0, 2), fix = { '01': 14, 11: 6, 13: 6, 15: 6, 17: 6 }[k];
+      if (!fix && k !== '10' && k !== '21') break;
+      const end = fix ? 2 + fix : (s.indexOf('\x1d') + 1 || s.length + 1) - 1;
+      ai[k] = s.slice(2, end); s = s.slice(end).replace(/^\x1d/, '');
+    }
+  }
+  const code = (ai['01'] || '').slice(1);
+  if (!/^\d{14}$/.test(ai['01'] || '') || !eanOk(code)) return null;
+  let exp = '';
+  if (/^\d{6}$/.test(ai['17'] || '')) {
+    const y = 2000 + +ai['17'].slice(0, 2), mo = +ai['17'].slice(2, 4), d = +ai['17'].slice(4);
+    if (mo >= 1 && mo <= 12) { const e = `${y}-${p2(mo)}-${p2(d || lastDay(y, mo))}`; if (isDate(e)) exp = e; }
+  }
+  return { code, exp };
+}
+
+// ---- 저장된 것 다듬기 (옮겨 온 글은 믿지 않는다) ----
+const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+export function cleanMed(m) {
+  if (!m || typeof m !== 'object') return null;
+  const name = str(m.name, 200).trim(); if (!name) return null;
+  const r = m.rep && typeof m.rep === 'object' ? m.rep : {}, start = isDate(m.start) ? m.start : today();
+  const week = Array.isArray(r.d) ? [...new Set(r.d.filter(x => Number.isInteger(x) && x >= 0 && x < 7))] : [];
+  const rep = r.k === 'week' && week.length ? { k: 'week', d: week } : r.k === 'n' && Number.isInteger(r.n) && r.n > 1 && r.n <= 90 ? { k: 'n', n: r.n }
+    : r.k === 'month' && Number.isInteger(r.d) && r.d > 0 && r.d < 32 ? { k: 'month', d: r.d } : { k: 'day' };
+  return {
+    id: typeof m.id === 'string' && /^[a-z0-9-]{1,40}$/.test(m.id) ? m.id : newId(), item: /^\d{1,12}$/.test(m.item) ? m.item : '', name, maker: str(m.maker, 80), rx: [0, 1].includes(m.rx) ? m.rx : 2,
+    shape: SHAPES.includes(m.shape) ? m.shape : 'pack', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : 0,
+    slots: Array.isArray(m.slots) ? SLOTS.filter(s => m.slots.includes(s)) : [], qty: str(m.qty, 20).trim(), rep, start, end: isDate(m.end) && m.end >= start ? m.end : '', exp: isDate(m.exp) ? m.exp : '',
+  };
+}
+export const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+export function cleanState(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const seen = new Set(), meds = (Array.isArray(s.meds) ? s.meds : []).slice(0, 200).map(cleanMed).filter(m => m && !seen.has(m.id) && seen.add(m.id)), log = {};
+  for (const [d, day] of Object.entries(s.log && typeof s.log === 'object' ? s.log : {}).slice(-400)) if (isDate(d) && day && typeof day === 'object')
+    for (const k of SLOTS) if (day[k] && Array.isArray(day[k].ids)) (log[d] ??= {})[k] = { t: /^\d\d:\d\d$/.test(day[k].t) ? day[k].t : '', ids: day[k].ids.filter(x => typeof x === 'string').slice(0, 200) };
+  return { meds, log };
+}
+const HEAD = '하루약통1:';
+export function pack(state) { let b = ''; for (const c of new TextEncoder().encode(JSON.stringify({ meds: state.meds, log: state.log }))) b += String.fromCharCode(c); return HEAD + btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); }
+export function unpack(text) {
+  const m = /하루약통1:([\w-]+)/.exec(String(text).normalize('NFC').replace(/\s/g, '')); if (!m) return null;
+  try { const s = cleanState(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))))); return s.meds.length ? s : null; } catch { return null; }
+}
+
+// ---- 달력 알림(.ics) ----
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+// 달력은 다른 기기와 나눠 볼 수 있으니 약 이름은 적지 않는다
+export function ics(meds, times, d, now = new Date()) {
+  const ev = new Map();
+  for (const m of meds) {
+    let first = m.start > d ? m.start : d, i = 0;
+    while (i++ < 800 && !due(m, first)) first = addDays(first, 1);
+    if (!due(m, first)) continue;
+    const r = m.rep, md = r.k === 'month' && r.d > 28 ? Array.from({ length: r.d - 27 }, (_, j) => 28 + j).join() + ';BYSETPOS=-1' : r.d;
+    const rule = r.k === 'week' ? 'WEEKLY;BYDAY=' + [...r.d].sort().map(x => BYDAY[x]).join() : r.k === 'n' ? 'DAILY;INTERVAL=' + r.n : r.k === 'month' ? 'MONTHLY;BYMONTHDAY=' + md : 'DAILY';
+    for (const s of m.slots) ev.set([s, first, rule, m.end].join('|'), { s, first, rule, end: m.end });
+  }
+  if (!ev.size) return '';
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//haru-yaktong//KO', 'CALSCALE:GREGORIAN'], stamp = now.toISOString().replace(/[-:]|\.\d+/g, '');
+  for (const e of ev.values()) {
+    const day = e.first.replace(/-/g, ''), t = times[e.s].replace(':', '') + '00';
+    L.push('BEGIN:VEVENT', `UID:${e.s}-${day}-${e.rule.replace(/[^A-Z0-9]/g, '')}-${e.end || 'on'}@haru-yaktong`, 'DTSTAMP:' + stamp, `DTSTART:${day}T${t}`, 'DURATION:PT10M',
+      `RRULE:FREQ=${e.rule}${e.end ? `;UNTIL=${e.end.replace(/-/g, '')}T235959` : ''}`, `SUMMARY:${SLOT_NAME[e.s]} 약 먹을 시간`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:약 먹을 시간', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+  }
+  return L.concat('END:VCALENDAR', '').join('\r\n');
+}

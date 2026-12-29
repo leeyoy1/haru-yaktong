@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- 브라우저가 지키는 약속: 이 페이지는 제 주소 말고는 어디에도 아무것도 보내지 못한다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<title>하루약통 | 먹은 약은 뚜껑을 닫으세요</title>
+<meta name="description" content="약을 넣어 두고, 먹으면 뚜껑을 닫아요. 먹었는지 헷갈리지 않는 우리 집 약통. 가입 없이, 약 목록은 내 휴대폰에만.">
+<meta property="og:title" content="하루약통">
+<meta property="og:description" content="먹은 약은 뚜껑을 닫으세요. 가입 없이 쓰는 우리 집 약통.">
+<meta property="og:url" content="https://leeyoy1.github.io/haru-yaktong/">
+<meta property="og:image" content="https://leeyoy1.github.io/haru-yaktong/icons/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta name="theme-color" content="#eef7f2">
+<meta name="apple-mobile-web-app-title" content="하루약통">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="jua.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 가기</a>
+<header class="top">
+  <a class="brand" href="#today"><img src="icons/logo.svg" alt="" width="36" height="36">하루약통</a>
+  <button class="mini" id="size" type="button"><b>가</b> 크게</button>
+  <button class="mini" id="more" type="button">설정</button>
+</header>
+<div id="warn"></div>
+<main id="main">
+  <section id="today" aria-label="오늘 약통"></section>
+  <section id="shelf" aria-label="우리 집 약장"></section>
+</main>
+<nav class="tabs" aria-label="메뉴">
+  <a href="#today" id="t-today"></a>
+  <button type="button" id="add"></button>
+  <a href="#shelf" id="t-shelf"></a>
+</nav>
+<dialog id="dlg" aria-labelledby="dlg-h"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="noscript">하루약통은 자바스크립트를 켜야 열려요.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

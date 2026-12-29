@@ -49,7 +49,8 @@ export function face(shape, capsule, color, color2, t, label, tight) {
   return `<svg class="face" data-c="${color}"${color2 >= 0 ? ` data-c2="${color2}"` : ''} viewBox="${tight ? CUT[shape] : '0 0 120 80'}" role="img" aria-label="${xml(label)}"><g class="bd">${capsule && shape === '장방형' ? CAP : body}</g><g class="cut">${lines}</g><g class="tx">${text.some(x => x === null) ? '' : text.join('')}</g></svg>`;
 }
 // 목록에 놓을 한 면. 글자가 있는 쪽을 고른다. 그릴 수 없는 모양이면 빈 글
-export function mini(m) { const [f = '', b = '', s = ''] = String(m.mark || '').split('\t'), has = t => /[^|╋\s]/.test(t.replace(/마크/g, '')), t = has(f) || !has(b) ? f || b : b; return m.look === 2 ? face(s, m.shape === 'capsule', m.color, m.color2, t, t.replace(/[|╋]/g, ' ').replace(/마크/g, '회사 마크').trim() || '글자 없음', true) : ''; }
+const GUESS = { round: '원형', oval: '장방형', capsule: '장방형', tri: '삼각형', square: '사각형', diamond: '마름모형', penta: '오각형', hexa: '육각형', octa: '팔각형' }; // 약 목록이 아직 예전 것이라 모양이 안 적혀 있을 때
+export function mini(m) { const [f = '', b = '', s = ''] = String(m.mark || '').split('\t'), has = t => /[^|╋\s]/.test(t.replace(/마크/g, '')), t = has(f) || !has(b) ? f || b : b; return m.look === 2 && m.mark ? face(s || GUESS[m.shape], m.shape === 'capsule', m.color, m.color2, t, t.replace(/[|╋]/g, ' ').replace(/마크/g, '회사 마크').trim() || '글자 없음', true) : ''; }
 export const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 // 주의 그림. 하지 말라는 것은 빨간 동그라미에 빗금, 먼저 물을 것은 노란 세모, 멈출 것은 여덟모, 두는 법은 네모. 색을 못 가려도 모양으로 안다
 const G = {

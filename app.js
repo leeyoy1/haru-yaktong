@@ -542,6 +542,12 @@ document.addEventListener('click', e => {
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); gift(); });
 // 켜 둔 채 날이 바뀌면 오늘로 넘어간다
 const tick = () => { const t = L.today(); if (t !== now) { if (day === now) day = t; now = t; render(); } else if (!document.hidden && !dlg.open && S.meds.length) { const b = $('.cell .now')?.closest('.cell')?.dataset.slot, k = L.slotNow(new Date().getHours()); if (b !== k && $(`#today .cell[data-slot=${k}]`)) renderToday(); } };
-setInterval(tick, 3e4); document.addEventListener('visibilitychange', () => document.hidden || tick());
+setInterval(tick, 3e4); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); renew(); } });
+// 켜 둔 화면도 새 판이 나오면 스스로 다시 연다. 창을 열어 무엇을 적는 동안에는 기다린다. 같은 판으로는 한 번만 다시 연다
+async function renew() {
+  if (document.hidden || dlg.open) return;
+  try { const at = Date.parse((await fetch('./', { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified')), mine = Date.parse(document.lastModified); if (!(at - mine > 1500) || dlg.open || sessionStorage.fresh === String(at)) return; sessionStorage.fresh = at; location.reload(); } catch { }
+}
+setTimeout(renew, 4e3); setInterval(renew, 6e5);
 render(); gift(); freshen();
 if ('serviceWorker' in navigator && !/^(localhost|127\.)/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => 0);

@@ -262,22 +262,25 @@ let nameIx;
 function photo(msg) {
   const el = sheet('약봉투나 처방전 찍기', `<p>약 이름이 모두 나오게, 밝은 곳에서 찍어 주세요. <b>휴대폰을 두 손으로 잡으면</b> 덜 흔들려 잘 읽혀요.</p><p class="err" role="alert">${typeof msg === 'string' ? esc(msg) : ''}</p>
     <div class="stack"><label class="btn file">${icon('cam')}사진 찍기<input type="file" accept="image/*" capture="environment"></label><label class="btn line file">찍어 둔 사진 고르기<input type="file" accept="image/*" id="pick"></label></div>
-    <p class="note muted small">${icon('lock')}<span>사진은 이 휴대폰 안에서만 읽어요. 어디로 보내거나 저장하지 않아요.</span></p><p class="muted small">처음 한 번은 글자 읽는 도구를 받아요(30MB쯤). 와이파이에서 하면 좋아요.</p>`);
+    <p class="note muted small">${icon('lock')}<span>사진은 이 휴대폰 안에서만 읽어요. 어디로 보내거나 저장하지 않아요.</span></p><p class="muted small">처음 한 번은 글자 읽는 도구를 받아요(35MB쯤). 와이파이에서 하면 좋아요.</p>`);
   if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') { el.innerHTML = '<p>이 휴대폰에서는 사진 속 글자를 읽을 수 없어요. 약 이름으로 찾거나 봉지약으로 넣어 주세요.</p>' + ways(); $('[data-go=photo]', el).remove(); return; }
   $$('input', el).forEach(i => i.onchange = () => i.files[0] && readPhoto(i.files[0]));
 }
 async function readPhoto(file) {
-  const el = sheet('사진을 읽고 있어요', `<div class="prog"><progress max="1" aria-label="얼마나 됐는지"></progress></div><p role="status" id="ps">사진을 여는 중이에요.</p><p class="muted small">길면 1분쯤 걸려요. 창을 닫으면 멈춰요.</p>`), bar = $('progress', el), say = t => { const p = $('#ps', el); if (p.textContent !== t) p.textContent = t; };
+  const el = sheet('사진을 읽고 있어요', `<div class="dim" hidden><p role="alert"></p><ul><li>밝은 곳에서, 두 손으로 잡아 주세요.</li><li>너무 가까우면 흐려져요. <b>한 뼘 반쯤 떨어져서</b> 찍어 주세요.</li><li>화면 속 약 이름을 손가락으로 한 번 눌러, 글자가 또렷해진 뒤에 찍어 주세요.</li></ul><div class="stack"><label class="btn file">${icon('cam')}다시 찍기<input type="file" accept="image/*" capture="environment"></label><button type="button" class="btn line">이대로 읽기</button></div></div>
+    <div class="stack" id="pw"><div class="prog"><progress max="1" aria-label="얼마나 됐는지"></progress></div><p role="status" id="ps">사진을 여는 중이에요.</p><p class="muted small">길면 1분쯤 걸려요. 창을 닫으면 멈춰요.</p></div>`), dim = $('.dim', el), bar = $('progress', el), say = t => { const p = $('#ps', el); if (p.textContent !== t) p.textContent = t; };
+  // 흐리면 다 읽기를 기다리지 않고 바로 묻는다. 그동안에도 뒤에서는 계속 읽어, 이대로 읽기를 고르면 기다린 만큼 빨라진다
+  let asked = null; const ask = () => { asked = new Promise(ok => { $('button', dim).onclick = () => { dim.hidden = true; $('#pw', el).hidden = false; $('#dlg-h').textContent = '사진을 읽고 있어요'; ok(); }; }); $('input', dim).onchange = e => e.target.files[0] && readPhoto(e.target.files[0]); $('#pw', el).hidden = true; dim.hidden = false; $('#dlg-h').textContent = '글자가 흐려요'; $('p', dim).textContent = '이대로 읽으면 빠지는 약이 생길 수 있어요. 다시 찍는 것이 좋아요.'; dlg.scrollTop = 0; };
   let wk = null, alive = true; onClose = () => { alive = false; wk?.terminate(); };
   try {
     let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('사진을 열지 못했어요. 다른 사진으로 해 주세요.'); }
     const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), pic0 = document.createElement('canvas'); pic0.width = Math.round(bmp.width * k); pic0.height = Math.round(bmp.height * k); const g = pic0.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, pic0.width, pic0.height); bmp.close(); const all = await names().catch(() => { throw new Error(NET); }); if (!alive) return; const { data, width, height } = g.getImageData(0, 0, pic0.width, pic0.height);
     const r = await new Promise((ok, no) => {
       wk = new Worker('./ocr-worker.js', { type: 'module' }); wk.onerror = () => no(new Error('이 휴대폰에서는 사진 속 글자를 읽지 못했어요. 약 이름으로 찾아 주세요.'));
-      wk.onmessage = ({ data: m }) => { if (m.step === 'done') ok(m); else if (m.step === 'fail') no(new Error(/받지|덜 받음|fetch|network|load failed/i.test(m.why) ? '글자 읽는 도구를 받지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.' : '이 휴대폰에서는 사진 속 글자를 읽지 못했어요. 약 이름으로 찾아 주세요.')); else if (m.step === 'load') { bar.value = m.p; say(m.p < 1 ? `글자 읽는 도구를 받는 중이에요. ${Math.round(m.p * 100)}%` : '글자 읽을 준비를 하고 있어요.'); } else if (m.step === 'find') { bar.removeAttribute('value'); say('사진에서 글자를 찾는 중이에요.'); } else { bar.value = m.n / m.all; say(`${m.all}줄 가운데 ${m.n}줄을 읽었어요.`); } };
+      wk.onmessage = ({ data: m }) => { if (m.step === 'done') ok(m); else if (m.step === 'fail') no(new Error(/받지|덜 받음|fetch|network|load failed/i.test(m.why) ? '글자 읽는 도구를 받지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.' : '이 휴대폰에서는 사진 속 글자를 읽지 못했어요. 약 이름으로 찾아 주세요.')); else if (m.step === 'load') { bar.value = m.p; say(m.p < 1 ? `글자 읽는 도구를 받는 중이에요. ${Math.round(m.p * 100)}%` : '글자 읽을 준비를 하고 있어요.'); } else if (m.step === 'find') { bar.removeAttribute('value'); say('사진에서 글자를 찾는 중이에요.'); } else if (m.step === 'seen') { if (m.c && m.c < CLEAR) ask(); } else { bar.value = m.n / m.all; say(`${m.all}줄 가운데 ${m.n}줄을 읽었어요.`); } };
       wk.postMessage({ id: 1, img: { data, width, height } }, [data.buffer]);
     });
-    if (!alive) return; wk.terminate(); wk = null; nameIx ??= indexOf(all.list); review(readBag(nameIx, r.lines), cutter(pic0, r.deg, r.tilt));
+    if (!alive) return; wk.terminate(); wk = null; await asked; if (!alive) return; nameIx ??= indexOf(all.list); review(readBag(nameIx, r.lines), cutter(pic0, r.deg, r.tilt));
   } catch (e) { if (alive) { onClose = null; wk?.terminate(); photo(e.message); } }
 }
 // 읽은 자리를 사진에서 오려 낸다. 줄의 자리는 사진을 deg만큼 세우고 기울기(tilt)를 편 좌표다
@@ -479,7 +482,7 @@ function settings(openCal) {
     <details><summary>다른 휴대폰으로 옮기기</summary><div><p>약통에 든 것을 글로 바꿔 드려요. 메신저의 「나와의 채팅」으로 보낸 뒤, 새 휴대폰에서 아래 칸에 붙여 넣으세요. 이 글에는 약 이름이 들어 있으니 다른 사람에게 보내지 마세요.</p><button type="button" class="btn line" id="exp"${S.meds.length ? '' : ' disabled'}>옮길 글 복사하기</button>
       <div class="field"><label for="im">옮겨 온 글</label><textarea id="im" placeholder="하루약통1:..."></textarea><p class="err" id="ime" role="alert"></p></div><button type="button" class="btn" id="imp">약통에 넣기</button></div></details>
     <details><summary>모두 지우기</summary><div><p>넣은 약과 먹은 기록이 모두 사라져요. 되돌릴 수 없어요.</p><button type="button" class="btn bad" id="wipe">모두 지우기</button></div></details>
-    <details><summary>이 사이트에 대하여</summary><div class="small"><p>하루약통은 약 먹은 것을 스스로 표시해 두는 도구예요. 진료나 복약지도를 대신하지 않아요. 먹는 방법은 약 봉투와 약사의 설명을 따르세요.</p><p>넣은 약과 기록은 이 휴대폰의 브라우저에만 있어요. 인터넷 기록을 지우거나 휴대폰을 바꾸면 사라져요. 약 이름은 휴대폰 안에서 찾고, 바코드를 찍으면 그 업체의 바코드 묶음만 이 사이트에서 받아요.</p><p id="src"></p><p>글꼴 주아(SIL OFL 1.1), 바코드 읽기 zxing-wasm(MIT), 사진 속 글자 읽기 PP-OCRv5(PaddleOCR, Apache 2.0)와 onnxruntime-web(MIT).</p></div></details>`);
+    <details><summary>이 사이트에 대하여</summary><div class="small"><p>하루약통은 약 먹은 것을 스스로 표시해 두는 도구예요. 진료나 복약지도를 대신하지 않아요. 먹는 방법은 약 봉투와 약사의 설명을 따르세요.</p><p>넣은 약과 기록은 이 휴대폰의 브라우저에만 있어요. 인터넷 기록을 지우거나 휴대폰을 바꾸면 사라져요. 약 이름은 휴대폰 안에서 찾고, 바코드를 찍으면 그 업체의 바코드 묶음만 이 사이트에서 받아요.</p><p id="src"></p><p>글꼴 주아(SIL OFL 1.1), 바코드 읽기 zxing-wasm(MIT), 사진 속 글자 읽기 PP-OCRv5(PaddleOCR, Apache 2.0), Qota-OCR(atonlee, Apache 2.0, AI-Hub 자료로 학습), onnxruntime-web(MIT).</p></div></details>`);
   names().then(a => { const s = $('#src', el); if (s) s.textContent = `약 이름과 바코드: ${a.source}. ${ymd(a.date)} 기준이라 그 뒤에 나온 약은 없을 수 있어요. 알약의 모양과 색, 쉬운 설명: 식품의약품안전처 의약품 낱알식별 정보와 의약품개요정보(e약은요), 공공데이터포털, ${ymd(a.mfds)}에 받음.`; }, () => 0);
   $$('[name=size]', el).forEach(x => x.onchange = () => { conf.size = +x.value; save(); render(); });
   $$('[data-tm]', el).forEach(x => x.onchange = () => { if (/^\d\d:\d\d$/.test(x.value)) { conf.times[x.dataset.tm] = x.value; save(); } });

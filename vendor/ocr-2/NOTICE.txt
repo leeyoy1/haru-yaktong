@@ -1,0 +1,7 @@
+det.onnx            PP-OCRv5_mobile_det_onnx, PaddlePaddle/PaddleOCR, Apache License 2.0 (LICENSE-PaddleOCR.txt)
+rec.onnx, dict.txt  Qota-OCR (onnx/model_int8.onnx, preprocessor_config.json의 character_list), atonlee, Apache License 2.0
+                    https://huggingface.co/atonlee/Qota-OCR  b3e644a61b307b55d82839016576cbee03670d58
+                    PP-OCRv6_small_rec(PaddlePaddle, Apache 2.0)에 한국어를 더해 학습한 모델.
+                    This model used datasets from The Open AI Dataset Project (AI-Hub, S. Korea).
+                    All data information can be accessed through AI-Hub (www.aihub.or.kr).
+ort*                onnxruntime-web 1.31.1, Microsoft, MIT License (LICENSE-onnxruntime.txt)

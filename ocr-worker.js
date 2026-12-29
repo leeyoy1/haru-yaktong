@@ -1,6 +1,6 @@
-// 사진 속 글자를 휴대폰 안에서 읽는다. PP-OCRv5(글자 찾기, 한국어 읽기)를 onnxruntime-web으로 돌린다. 사진은 이 일꾼 밖으로 나가지 않는다
-import * as ort from './vendor/ocr-1/ort.wasm.min.mjs';
-const AT = new URL('./vendor/ocr-1/', import.meta.url).href, FILES = { wasm: ['ort-wasm-simd-threaded.wasm', 14848852], det: ['det.onnx', 4826518], rec: ['rec.onnx', 13418787] };
+// 사진 속 글자를 휴대폰 안에서 읽는다. PP-OCRv5(글자 찾기)와 Qota-OCR(한국어 읽기)을 onnxruntime-web으로 돌린다. 사진은 이 일꾼 밖으로 나가지 않는다
+import * as ort from './vendor/ocr-2/ort.wasm.min.mjs';
+const AT = new URL('./vendor/ocr-2/', import.meta.url).href, FILES = { wasm: ['ort-wasm-simd-threaded.wasm', 14848852], det: ['det.onnx', 4826518], rec: ['rec.onnx', 15330687] };
 const LONG = 1280, KEEP = .3, SURE = .55, GROW = 1.6; // 찾기에 넣는 긴 쪽 길이, 글자로 볼 문턱, 덩이로 볼 문턱, 덩이를 넓히는 정도
 let ready;
 const load = say => ready ??= (async () => {
@@ -64,11 +64,13 @@ const mid = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0;
 async function read(id, img, say) {
   const m = await load(p => say({ id, step: 'load', p })); say({ id, step: 'find' }); let deg = 0, bs = await boxes(m, img);
   // 옆으로 누운 사진이면 세우고, 거꾸로면 뒤집는다. 긴 줄 여섯을 읽어 더 또렷한 쪽을 고른다
-  if (bs.length && Math.abs(mid(bs.filter(b => b.w > b.h * 2).map(b => b.t))) > Math.PI / 4) { deg = 90; img = turn(img, 90); bs = await boxes(m, img); }
-  const probe = async (im, a) => { const l = [...a].sort((x, y) => y.w - x.w).slice(0, 6); let s = 0; for (const b of l) s += (await readOne(m, im, b)).c; return l.length ? s / l.length : 0; };
-  if (bs.length) { const a = await probe(img, bs); if (a < .8) { const f = turn(img, 180), fb = await boxes(m, f); if (await probe(f, fb) > a + .05) { img = f; bs = fb; deg += 180; } } }
+  // 누운 줄은 +90도와 -90도가 섞여 나온다. 크기만 보지 않으면 가운뎃값이 0이 되어 바로 선 것으로 잘못 안다
+  if (bs.length && mid(bs.filter(b => b.w > b.h * 2).map(b => Math.abs(b.t))) > Math.PI / 4) { deg = 90; img = turn(img, 90); bs = await boxes(m, img); }
+  const probe = async (im, a) => { const l = [...a].sort((x, y) => y.w - x.w).slice(0, 6); let s = 0; for (const b of l) s += (b.r = await readOne(m, im, b)).c; return l.length ? s / l.length : 0; };
+  let c6 = 0; if (bs.length) { c6 = await probe(img, bs); if (c6 < .8) { const f = turn(img, 180), fb = await boxes(m, f), a = await probe(f, fb); if (a > c6 + .05) { img = f; bs = fb; deg += 180; c6 = a; } } }
+  say({ id, step: 'seen', c: c6 }); // 여섯 줄의 또렷함. 흐리면 화면이 다 읽기 전에 다시 찍기를 권한다
   bs = bs.filter(b => b.w > 8 && b.h > 6).slice(0, 160); const tilt = mid(bs.filter(b => b.w > b.h * 3).map(b => b.t)), c = Math.cos(-tilt), s = Math.sin(-tilt), lines = [];
-  for (let i = 0; i < bs.length; i++) { const b = bs[i], r = await readOne(m, img, b); say({ id, step: 'read', n: i + 1, all: bs.length }); if (r.t && r.c > .45) lines.push({ ...r, b, x: b.cx * c - b.cy * s - b.w / 2, y: b.cx * s + b.cy * c, w: b.w, h: b.h }); }
+  for (let i = 0; i < bs.length; i++) { const b = bs[i], r = b.r ?? await readOne(m, img, b); say({ id, step: 'read', n: i + 1, all: bs.length }); if (r.t && r.c > .45) lines.push({ ...r, b, x: b.cx * c - b.cy * s - b.w / 2, y: b.cx * s + b.cy * c, w: b.w, h: b.h }); }
   return { id, step: 'done', deg, tilt, lines: lines.sort((p, q) => p.y - q.y || p.x - q.x) };
 }
 onmessage = async e => { const { id, img } = e.data; try { postMessage(await read(id, img, postMessage)); } catch (x) { postMessage({ id, step: 'fail', why: String(x?.message || x) }); } };

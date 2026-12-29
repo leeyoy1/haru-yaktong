@@ -12,7 +12,8 @@ let broken = '';
 const read = () => { const raw = localStorage.getItem(KEY); if (!raw) return {}; try { return JSON.parse(raw); } catch { broken = raw; return {}; } };
 let conf = {}, S = { meds: [], log: {} }, canSave = true;
 try { const j = read(); S = L.cleanState(j); conf = j.conf && typeof j.conf === 'object' ? j.conf : {}; if (broken) localStorage.setItem(KEY + '-망가진것', broken); } catch { canSave = false; }
-conf = { size: [0, 1, 2].includes(conf.size) ? conf.size : 0, times: Object.fromEntries(L.SLOTS.map(s => [s, /^\d\d:\d\d$/.test(conf.times?.[s]) ? conf.times[s] : TIMES[s]])) };
+const cal0 = conf.cal === 'no' || (Array.isArray(conf.cal) && conf.cal.every(x => typeof x === 'string')) ? conf.cal : null;
+conf = { cal: cal0, size: [0, 1, 2].includes(conf.size) ? conf.size : 0, times: Object.fromEntries(L.SLOTS.map(s => [s, /^\d\d:\d\d$/.test(conf.times?.[s]) ? conf.times[s] : TIMES[s]])) };
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ ...S, conf })); return true; }
   catch { toast('이 휴대폰에 저장하지 못했어요. 비공개 창이면 보통 창에서 열어 주세요.'); return false; }
@@ -39,20 +40,47 @@ function toast(text, act, fn) {
 }
 
 // ---- 오늘 ----
+const nowSlot = () => L.SLOTS.indexOf(L.slotNow(new Date().getHours()));
+// 때가 지났는데 뚜껑이 열린 칸. 오늘 막 넣은 약뿐이면 지나친 것이 아니다
+const isLate = b => day === now && b.left.some(m => m.start < now) && L.SLOTS.indexOf(b.slot) < nowSlot();
 const cell = (b, canEat) => `<article class="cell" data-slot="${b.slot}"${b.done ? ' data-done' : ''}><div class="lip"></div><div class="well"><div class="in"><div class="pad">
-  <header><h2>${L.SLOT_NAME[b.slot]}</h2>${canEat && day === now && b.slot === L.slotNow(new Date().getHours()) ? '<span class="now">지금</span>' : ''}<span class="muted">약 ${b.left.length || b.list.length}개</span></header>
+  <header><h2>${L.SLOT_NAME[b.slot]}</h2>${canEat && day === now && b.slot === L.slotNow(new Date().getHours()) ? '<span class="now">지금</span>' : isLate(b) ? '<span class="tag" data-k="soon">지났어요</span>' : ''}<span class="muted">약 ${b.left.length || b.list.length}개</span></header>
   ${b.list.map(m => { const took = !b.left.includes(m); return `<button type="button" class="pill${took ? ' took' : ''}" data-med="${m.id}">${art(m.shape, m.color)}<span>${nameHtml(m)}<span class="muted">${took ? '먹었어요' : m.qty ? '한 번에 ' + esc(m.qty) : esc(L.splitName(m.name).sub)}</span></span></button>`; }).join('')}
   <button type="button" class="btn eat">먹었어요</button></div></div></div>${lid(b)}</article>`;
 const lid = b => `<button type="button" class="lid" aria-label="${L.SLOT_NAME[b.slot]} 약 먹었어요. 누르면 뚜껑을 다시 열어요"><span><b>${L.SLOT_NAME[b.slot]}</b><small>${b.time ? nice(b.time) + '에 먹었어요' : '먹었어요'}</small></span>${icon('check')}</button>`;
 
-function week() {
-  return `<div class="week">${Array.from({ length: 7 }, (_, i) => L.addDays(now, i - 6)).map(d => {
-    const bx = L.dayBox(S.meds, S.log, d), has = bx.filter(b => b.list.length), n = has.filter(b => b.done).length;
-    return `<button type="button" class="day" data-day="${d}" aria-pressed="${d === day}" aria-label="${mdw(d)}, ${has.length ? `${has.length}번 중 ${n}번 먹음` : '먹을 약 없음'}"><span>${d === now ? '오늘' : WD[L.weekday(d)]}</span><b>${+d.slice(8)}</b><span class="dots">${bx.map(b => `<i data-slot="${b.slot}" data-k="${b.done ? 'done' : b.list.length ? 'left' : ''}"></i>`).join('')}</span></button>`;
-  }).join('')}</div>`;
+const dayBtn = (d, top) => {
+  const bx = L.dayBox(S.meds, S.log, d), has = bx.filter(b => b.has), n = has.filter(b => b.done).length;
+  return `<button type="button" class="day" data-day="${d}" aria-pressed="${d === day}" aria-label="${mdw(d)}, ${has.length ? `${has.length}번 중 ${n}번 먹음` : '먹을 약 없음'}">${top ? `<span>${d === now ? '오늘' : WD[L.weekday(d)]}</span>` : ''}<b>${+d.slice(8)}</b><span class="dots">${bx.map(b => `<i data-slot="${b.slot}" data-k="${b.done ? 'done' : b.has ? 'left' : ''}"></i>`).join('')}</span></button>`;
+};
+// 고른 날이 든 이레를 보여 준다
+const week = () => { const to = L.addDays(now, -7 * Math.floor(L.daysTo(day, now) / 7)); return `<div class="week">${Array.from({ length: 7 }, (_, i) => dayBtn(L.addDays(to, i - 6), true)).join('')}</div>`; };
+// 한 달 기록
+function month(ym = day.slice(0, 7)) {
+  const first = [now, ...S.meds.map(m => m.was?.[0]?.start || m.start), ...Object.keys(S.log)].sort()[0].slice(0, 7), [y, mo] = ym.split('-').map(Number), n = L.lastDay(y, mo), d1 = ym + '-01', t = L.tally(S.meds, S.log, d1, `${ym}-${n}`, now), go = k => new Date(Date.UTC(y, mo - 1 + k, 1)).toISOString().slice(0, 7);
+  const el = sheet('한 달 기록', `<div class="mnav"><button type="button" class="mini" aria-label="앞 달"${ym <= first ? ' disabled' : ''}>${icon('back')}</button><h3>${y}년 ${mo}월</h3><button type="button" class="mini" aria-label="다음 달"${ym >= now.slice(0, 7) ? ' disabled' : ''}>${icon('go')}</button></div>
+    <div><div class="week head" aria-hidden="true">${[...WD].map(w => `<span>${w}</span>`).join('')}</div><div class="week month">${'<span></span>'.repeat(L.weekday(d1))}${Array.from({ length: n }, (_, i) => L.addDays(d1, i)).map(d => d > now ? `<span class="day muted"><b>${+d.slice(8)}</b></span>` : dayBtn(d)).join('')}</div></div>
+    <p>${t.all ? `먹을 때 ${t.all}번 가운데 <b>${t.done}번</b> 뚜껑을 닫았어요.` : '이 달에는 기록이 없어요.'}</p><p class="muted small">날짜를 누르면 그날 약통이 열려요. 깜빡하고 닫지 않은 뚜껑도 닫을 수 있어요.</p>`);
+  const [a, , z] = $('.mnav', el).children; a.onclick = () => month(go(-1)); z.onclick = () => month(go(1));
+}
+// 끝나 가는 약과 달력 알림. 한 번에 하나만 보여 준다
+function card() {
+  if (day !== now) return '';
+  const out = S.meds.find(m => m.slots.length && m.end && L.daysTo(now, m.end) >= 0 && L.daysTo(now, m.end) <= 2 && L.daysTo(m.start, m.end) >= 13); // 며칠분만 받은 감기약까지 알리면 시끄럽다
+  if (out) return `<div class="card"><p><b>${esc(plainName(out))}</b><br>${['오늘까지예요.', '내일까지예요.', '모레까지예요.'][L.daysTo(now, out.end)]} 더 드셔야 하면 미리 받아 두세요.</p><button type="button" class="btn line" data-med="${out.id}">약 살펴보기</button></div>`;
+  const cur = L.calKeys(S.meds, conf.times, now); if (inApp || !cur.length || conf.cal === 'no') return '';
+  if (!conf.cal) return `<div class="card"><p class="note">${icon('bell')}<span><b>먹을 시간에 알림을 받을까요?</b><br>휴대폰 달력에 넣어 두면 달력이 알려 줘요.</span></p><div class="row"><button type="button" class="btn line" data-go="cal">알림 받기</button><button type="button" class="btn line" data-go="nocal">괜찮아요</button></div></div>`;
+  return L.calStale(conf.cal, cur, now) ? `<div class="card"><p class="note">${icon('bell')}<span><b>먹는 때가 달력 알림과 달라졌어요.</b><br>달력에서 옛 「약 먹을 시간」을 지우고 다시 넣어 주세요.</span></p><div class="row"><button type="button" class="btn line" data-go="cal">달력 고치기</button><button type="button" class="btn line" data-go="nocal">달력 안 써요</button></div></div>` : '';
+}
+// 먹은 것을 가족에게 글로 알린다. 약 이름은 적지 않는다
+const tellBtn = bx => day === now && bx.some(b => b.done) ? `<button type="button" class="btn line tell" data-go="tell">${icon('send')}${bx.some(b => b.has && !b.done) ? '먹은 것 가족에게 알리기' : '다 먹었다고 가족에게 알리기'}</button>` : '';
+async function tell() {
+  const bx = L.dayBox(S.meds, S.log, now).filter(b => b.has), text = `[하루약통] ${mdw(now)} 약\n${bx.map(b => `${L.SLOT_NAME[b.slot]}: ${b.done ? (b.time ? nice(b.time) + '에 ' : '') + '먹었어요' : '아직이에요'}`).join('\n')}`;
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('글을 복사했어요. 메신저에 붙여 넣어 보내세요.'); } catch { toast('보내지 못했어요. 다른 브라우저에서 해 보세요.'); }
 }
 function headline(bx) {
-  const has = bx.filter(b => b.list.length), left = has.filter(b => !b.done).length;
+  const has = bx.filter(b => b.has), left = has.filter(b => !b.done).length;
   if (!has.length) return day === now ? '오늘은 먹을 약이 없어요' : '이날은 먹을 약이 없었어요';
   if (!left) return day === now ? '오늘 약은 다 먹었어요' : '이날 약은 다 먹었어요';
   return day === now ? `오늘 약, ${left}번 남았어요` : `${left}번은 표시가 없어요`;
@@ -67,18 +95,20 @@ function renderToday() {
       <p class="note muted small">${icon('lock')}<span>가입이 없어요. 넣은 약은 이 휴대폰에만 남아요.</span></p><p class="note muted small">${icon('send')}<span>부모님 약을 대신 넣어 링크로 보내 드릴 수도 있어요.</span></p></div>`;
     return;
   }
-  const bx = L.dayBox(S.meds, S.log, day), has = bx.filter(b => b.list.length);
-  el.innerHTML = `<p class="muted" id="t-date">${mdw(day)}</p><h1 id="t-head">${headline(bx)}</h1><div id="t-week">${week()}</div>
+  const bx = L.dayBox(S.meds, S.log, day), has = bx.filter(b => b.has);
+  el.innerHTML = `<p class="muted" id="t-date">${mdw(day)}</p><h1 id="t-head">${headline(bx)}</h1><div id="t-week">${week()}</div><button type="button" class="more" data-go="month">${icon('cal')}한 달 보기</button>
+    ${has.some(isLate) ? '<p class="alert soft late"><b>지나친 약이 있어요.</b> 두 번 몫을 한꺼번에 먹지 말고, 약 봉투를 보거나 약사에게 물어보세요.</p>' : ''}
     ${has.length ? `<div class="box">${has.map(b => cell(b, true)).join('')}</div>` : `<div class="box empty"><p>${S.meds.some(m => m.slots.length) ? '비어 있는 날이에요.' : '넣어 둔 약은 모두 상비약이에요. 때맞춰 먹는 약을 넣으면 여기에 칸이 생겨요.'}</p></div>`}
-    ${day !== now ? '<p class="empty"><button type="button" class="btn line" data-day="' + now + '">오늘로 돌아가기</button></p>' : ''}`;
+    <div id="t-foot" class="stack">${day !== now ? `<button type="button" class="btn line" data-day="${now}">오늘로 돌아가기</button>` : tellBtn(bx) + card()}</div>`;
 }
-const refreshHead = () => { const bx = L.dayBox(S.meds, S.log, day); $('#t-head').textContent = headline(bx); $('#t-week').innerHTML = week(); return bx; };
+const refreshHead = () => { const bx = L.dayBox(S.meds, S.log, day); $('#t-head').textContent = headline(bx); $('#t-week').innerHTML = week(); if (day === now) $('#t-foot').innerHTML = tellBtn(bx) + card(); if (!bx.some(isLate)) $('#today .late')?.remove(); return bx; };
 function eat(c) {
   const slot = c.dataset.slot, b = L.dayBox(S.meds, S.log, day).find(x => x.slot === slot), was = S.log[day]?.[slot];
   (S.log[day] ??= {})[slot] = { t: day === now ? L.clock() : was?.t || '', ids: b.list.map(m => m.id) };
-  for (const d of Object.keys(S.log)) if (d < L.addDays(now, -90)) delete S.log[d];
+  for (const d of Object.keys(S.log)) if (d < L.addDays(now, -370)) delete S.log[d];
   if (!save()) { was ? S.log[day][slot] = was : delete S.log[day][slot]; return; }
-  const nb = refreshHead().find(x => x.slot === slot);
+  const all = refreshHead(), nb = all.find(x => x.slot === slot), end = day === now && all.every(x => !x.has || x.done);
+  navigator.vibrate?.(end ? [15, 60, 15, 60, 30] : 15); if (end) $('#today .box').dataset.all = '';
   $('.lid', c).outerHTML = lid(nb); c.offsetWidth; c.dataset.done = ''; $('.lid', c).focus({ preventScroll: true });
 }
 function reopen(c) {
@@ -140,7 +170,7 @@ const fresh = (it, exp = '') => L.cleanMed({ item: it[0], name: it[1], maker: it
 function adder() { sheet('약 넣기', `<div class="stack"><button type="button" class="btn" data-go="scan">${icon('scan')}약 상자 바코드 찍기</button><button type="button" class="btn line" data-go="find">${icon('find')}약 이름으로 찾기</button></div><p class="muted small">약국 봉투에 담아 온 약은 봉투에 적힌 이름으로 찾아 주세요.</p>`); }
 
 function finder({ exp = '', msg = '' } = {}) {
-  const el = sheet('약 이름으로 찾기', `<p class="err">${esc(msg)}</p><input type="search" id="q" aria-label="약 이름이나 바코드 숫자" placeholder="예: 타이레놀" autocomplete="off" enterkeyhint="search"><p class="muted small" id="fs" role="status">이름 몇 글자만 적어도 돼요. 바코드 아래 숫자 13자리를 적어도 돼요.</p><ul class="found" id="fr"></ul><div id="fb"></div>`);
+  const el = sheet('약 이름으로 찾기', `<p class="err">${esc(msg)}</p><input type="search" id="q" aria-label="약 이름이나 바코드 숫자" placeholder="예: 타이레놀" autocomplete="off" enterkeyhint="search"><p class="muted small" id="fs" role="status">이름 몇 글자만 적어도 돼요. ㅌㅇㄹㄴ처럼 첫소리만 적어도 되고, 바코드 숫자 13자리를 적어도 돼요.</p><ul class="found" id="fr"></ul><div id="fb"></div>`);
   const q = $('#q', el), as = () => { const n = q.value.trim(); $('#fb', el).innerHTML = n && !/^[\d\s-]+$/.test(n) ? '<button type="button" class="btn line" id="raw">적은 이름 그대로 넣기</button>' : ''; const b = $('#raw', el); if (b) b.onclick = () => form(fresh(['', n, '', L.shapeOf(n), 2], exp)); };
   names().catch(() => 0); let turn = 0, found = [];
   q.oninput = async () => {
@@ -231,7 +261,7 @@ function form(m, edit = false) {
     }
     if (!edit && S.meds.length >= 200) return bad('약은 200개까지 넣을 수 있어요. 다 먹은 약을 빼 주세요.');
     const next = L.cleanMed({ ...m, slots, qty: f.qty.value, start: f.start.value || m.start, end: slots.length ? f.end.value : '', exp: f.exp.value, shape: f.shape.value, color: +f.color.value, rep: slots.length ? { k, n: num, d: k === 'week' ? wd : dm } : { k: 'day' } });
-    const old = S.meds; S.meds = edit ? old.map(x => x.id === m.id ? next : x) : [...old, next];
+    const old = S.meds; S.meds = edit ? old.map(x => x.id === m.id ? L.revise(x, next, now) : x) : [...old, next];
     if (!save()) { S.meds = old; return; }
     navigator.storage?.persist?.().catch(() => 0);
     close(); day = now; const to = slots.length ? '#today' : '#shelf'; if (location.hash !== to) location.hash = to; render(); scrollTo(0, 0);
@@ -284,7 +314,7 @@ async function gift() {
   const ok = $('#ok', el); if (ok) ok.onclick = () => {
     const old = S.meds, ch = new Map(todo.filter(p => p.old).map(p => [p.old.id, p.m])), add = todo.filter(p => !p.old).map(p => p.m);
     if (old.length + add.length > 200) { $('.err', el).textContent = '약이 200개를 넘어요. 다 먹은 약을 빼 주세요.'; return; }
-    S.meds = [...old.map(m => ch.get(m.id) || m), ...add]; if (!save()) { S.meds = old; return; }
+    S.meds = [...old.map(m => ch.has(m.id) ? L.revise(m, { ...ch.get(m.id), ...(ch.get(m.id).rep.k === 'n' ? {} : { start: m.start }) }, now) : m), ...add]; if (!save()) { S.meds = old; return; }
     navigator.storage?.persist?.().catch(() => 0); tidy(); day = now; close(); if (!S.meds.some(m => m.slots.length)) location.hash = '#shelf'; render(); scrollTo(0, 0);
     toast(`약 ${todo.length}개를 넣었어요.`, '되돌리기', () => { S.meds = old; save(); render(); });
   };
@@ -292,9 +322,10 @@ async function gift() {
 
 // ---- 병원에 보여 줄 한 장 ----
 function paper() {
+  const t = L.tally(S.meds, S.log, L.addDays(now, -29), now, now);
   const use = S.meds.filter(m => m.slots.length && !ended(m)), home = S.meds.filter(m => !m.slots.length), past = S.meds.filter(m => ended(m) && L.daysTo(m.end, now) <= 30);
   const part = (h, a) => a.length ? `<section><h3>${h}</h3><ol class="rx">${a.map(m => `<li><b>${esc(m.name)}</b><span>${esc(whenText(m))}${m.qty ? `, 한 번에 ${esc(m.qty)}` : ''}${m.end ? `, ${ymd(m.end)}까지` : ''}</span>${m.maker ? `<small>${esc(m.maker)}</small>` : ''}</li>`).join('')}</ol></section>` : '';
-  const el = sheet('먹는 약 목록', `<p class="muted">${ymd(now)} ${WD[L.weekday(now)]}요일에 연 목록</p>${part('먹고 있는 약', use) || '<p>때맞춰 먹는 약은 없어요.</p>'}${part('필요할 때 먹는 약', home)}${part('한 달 안에 다 먹은 약', past)}
+  const el = sheet('먹는 약 목록', `<p class="muted">${ymd(now)} ${WD[L.weekday(now)]}요일에 연 목록</p>${part('먹고 있는 약', use) || '<p>때맞춰 먹는 약은 없어요.</p>'}${part('필요할 때 먹는 약', home)}${part('한 달 안에 다 먹은 약', past)}${t.all >= 7 ? `<p>지난 30일 동안 먹을 때 ${t.all}번 가운데 ${t.done}번 먹었다고 표시했어요.</p>` : ''}
     <p class="muted small">본인이나 가족이 직접 적은 목록이에요. 처방 기록이 아니니, 빠진 약이 있는지 말로도 알려 주세요.</p>${inApp ? '' : `<button type="button" class="btn line noprint" id="pr">${icon('paper')}종이로 뽑기</button>`}`);
   const pr = $('#pr', el); if (pr) pr.onclick = () => print();
 }
@@ -302,11 +333,11 @@ function paper() {
 // ---- 설정 ----
 const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let install; addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e; });
-function settings() {
+function settings(openCal) {
   const timed = S.meds.some(m => m.slots.length && !ended(m));
   const el = sheet('설정', `
     <fieldset class="field"><legend>글자 크기</legend><div class="pick w">${['보통', '크게', '아주 크게'].map((t, i) => `<label><input type="radio" name="size" value="${i}"${conf.size === i ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
-    <details><summary>먹을 시간 알림</summary><div><p>하루약통은 알림을 보내지 못해요. 대신 휴대폰 달력에 먹을 시간을 넣어 두면 달력이 알려 줘요. 약 이름은 달력에 적지 않아요.</p>
+    <details${openCal === true ? ' open' : ''}><summary>먹을 시간 알림</summary><div><p>하루약통은 알림을 보내지 못해요. 대신 휴대폰 달력에 먹을 시간을 넣어 두면 달력이 알려 줘요. 약 이름은 달력에 적지 않아요.</p>
       ${L.SLOTS.map(tm).join('')}<button type="button" class="btn" id="cal"${timed ? '' : ' disabled'}>달력에 넣기</button><p class="muted small">${timed ? '약이 바뀌면 달력의 옛 일정을 지우고 다시 넣어 주세요.' : '때맞춰 먹는 약을 먼저 넣어 주세요.'}</p></div></details>
     <details><summary>홈 화면에 두기</summary><div>${install ? '<button type="button" class="btn" id="ins">홈 화면에 추가하기</button>' : `<ol class="how">${(ios ? ['사파리로 이 페이지를 열어요.', '공유 단추(네모에 위쪽 화살표)를 눌러요.', '「홈 화면에 추가」를 눌러요.', '먼저 넣은 약이 있으면 「다른 휴대폰으로 옮기기」로 옮겨 주세요. 아이폰은 홈 화면 아이콘과 사파리가 약을 따로 보관해요.'] : ['브라우저 메뉴(점 세 개)를 눌러요.', '「홈 화면에 추가」나 「앱 설치」를 눌러요.']).map(t => `<li>${t}</li>`).join('')}</ol>`}</div></details>
     <details><summary>다른 휴대폰으로 옮기기</summary><div><p>약통에 든 것을 글로 바꿔 드려요. 메신저의 「나와의 채팅」으로 보낸 뒤, 새 휴대폰에서 아래 칸에 붙여 넣으세요. 이 글에는 약 이름이 들어 있으니 다른 사람에게 보내지 마세요.</p><button type="button" class="btn line" id="exp"${S.meds.length ? '' : ' disabled'}>옮길 글 복사하기</button>
@@ -317,9 +348,10 @@ function settings() {
   $$('[name=size]', el).forEach(x => x.onchange = () => { conf.size = +x.value; save(); render(); });
   $$('[data-tm]', el).forEach(x => x.onchange = () => { if (/^\d\d:\d\d$/.test(x.value)) { conf.times[x.dataset.tm] = x.value; save(); } });
   $('#cal', el).onclick = async () => {
+    const kept = () => { conf.cal = L.calKeys(S.meds, conf.times, now); save(); renderToday(); };
     const f = new File([L.ics(S.meds.filter(m => !ended(m)), conf.times, now)], '하루약통.ics', { type: 'text/calendar' });
-    if (ios && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch { } return; }
-    const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); toast('받은 파일을 열면 달력에 들어가요.');
+    if (ios && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); kept(); } catch { } return; }
+    kept(); const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); toast('받은 파일을 열면 달력에 들어가요.');
   };
   const ins = $('#ins', el); if (ins) ins.onclick = async () => { const p = install; install = null; close(); await p.prompt(); };
   $('#exp', el).onclick = async () => { const t = L.pack(S); try { await navigator.clipboard.writeText(t); toast('복사했어요. 새 휴대폰에 붙여 넣으세요.'); } catch { const i = $('#im', el); i.value = t; i.select(); toast('아래 칸의 글을 길게 눌러 복사해 주세요.'); } };
@@ -336,8 +368,8 @@ const tm = s => `<div class="field tm"><label for="tm-${s}">${L.SLOT_NAME[s]}</l
 // ---- 누름 ----
 document.addEventListener('click', e => {
   const t = e.target, at = s => t.closest(s), go = at('[data-go]'), c = at('#today .cell'), d = at('[data-day]'), m = at('[data-med]');
-  if (go) return { scan: scanner, find: () => finder(), give: giver, paper }[go.dataset.go]();
-  if (d) { day = d.dataset.day; renderToday(); $(`[data-day="${day}"]`)?.focus({ preventScroll: true }); return; }
+  if (go) return { scan: scanner, find: () => finder(), give: giver, paper, tell, month: () => month(), cal: () => settings(true), nocal: () => { conf.cal = 'no'; save(); renderToday(); toast('알림은 설정에서 언제든 켤 수 있어요.'); } }[go.dataset.go]();
+  if (d) { day = d.dataset.day; close(); renderToday(); $(`[data-day="${day}"]`)?.focus({ preventScroll: true }); return; }
   if (m) return detail(m.dataset.med);
   if (c && at('.try')) return c.toggleAttribute('data-done');
   if (c && at('.eat')) return eat(c);

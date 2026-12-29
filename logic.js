@@ -20,7 +20,10 @@ export const clock = (now = new Date()) => `${p2(now.getHours())}:${p2(now.getMi
 export const slotNow = h => h >= 3 && h < 11 ? 'am' : h >= 11 && h < 16 ? 'noon' : h >= 16 && h < 21 ? 'pm' : 'night';
 
 // ---- 먹는 날 ----
-export function due(m, d) {
+// 먹는 때를 고쳐도 지난 날의 기록은 그때의 때로 본다. 고치기 전의 때는 was에 「이날까지」와 함께 남는다
+export const at = (m, d) => m.was?.find(w => d <= w.to) || m;
+export function due(med, d) {
+  const m = at(med, d);
   if (!m.slots.length || d < m.start || (m.end && d > m.end)) return false;
   const r = m.rep;
   if (r.k === 'week') return r.d.includes(weekday(d));
@@ -28,13 +31,27 @@ export function due(m, d) {
   if (r.k === 'month') { const [y, mo, day] = d.split('-').map(Number); return day === Math.min(r.d, lastDay(y, mo)); }
   return true;
 }
+// 고친 약(next)에 고치기 전의 때를 붙인다. 시작한 날까지 고쳤으면 처음부터 잘못 적은 것으로 보고 지난 날도 새로 셈한다
+export function revise(old, next, d) {
+  if (!old.slots.length && next.slots.length && next.start === old.start) next = { ...next, start: d }; // 상비약이던 것은 오늘부터 먹는 약이 된다
+  if (next.start !== old.start) return { ...next, was: [] };
+  const was = old.was || [], y = addDays(d, -1), key = m => JSON.stringify([m.slots, m.rep]);
+  if (!old.slots.length || old.start >= d || key(old) === key(next) || was.at(-1)?.to === y) return { ...next, was };
+  return { ...next, was: [...was, { to: y, slots: old.slots, rep: old.rep, start: old.start, end: old.end }].slice(-20) };
+}
 // 하루의 칸: 칸마다 먹을 약과 먹은 약. 뚜껑을 닫은 뒤 약을 더 넣으면 그 약만 남아 다시 열린다.
 export function dayBox(meds, log, d) {
   return SLOTS.map(slot => {
-    const list = meds.filter(m => m.slots.includes(slot) && due(m, d)), rec = log[d]?.[slot];
-    const left = list.filter(m => !rec?.ids.includes(m.id));
-    return { slot, list, left, done: list.length > 0 && !left.length, time: rec?.t || '' };
+    const list = meds.filter(m => at(m, d).slots.includes(slot) && due(m, d)), rec = log[d]?.[slot];
+    const left = list.filter(m => !rec?.ids.includes(m.id)), has = list.length > 0 || !!rec?.ids.length; // 약을 뺐어도 먹은 기록은 남는다
+    return { slot, list, left, has, done: has && !left.length, time: rec?.t || '' };
   });
+}
+// from부터 to까지 먹을 때와 표시한 때를 센다. 오늘은 아직 안 온 때가 있으니 먹은 것만 넣는다
+export function tally(meds, log, from, to, now) {
+  let all = 0, done = 0;
+  for (let d = from; d <= to && d <= now; d = addDays(d, 1)) for (const b of dayBox(meds, log, d)) if (b.has && (d < now || b.done)) { all++; if (b.done) done++; }
+  return { all, done };
 }
 export function expiry(exp, d) {
   if (!exp) return { k: 'none' };
@@ -58,8 +75,13 @@ export function shapeOf(text) {
     : /시럽|현탁|내복액|액제|내용액|엘릭서|드링크|분무|스프레이|액$/.test(t) ? 'bottle' : /연고|크림|겔|로션|안연고/.test(t) ? 'tube'
     : /패치|플라스타|카타플라|첩부|파스|패취|밴드/.test(t) ? 'patch' : /주사|수액|키트/.test(t) ? 'pack' : /장방형|타원형/.test(t) ? 'oval' : /정/.test(t) ? 'round' : 'pack';
 }
+// 「ㅌㅇㄹㄴ」으로도 찾는다. 자판이 ㄱㅅ을 ㄳ으로 묶어 넣는 것도 푼다
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', PAIR = { ㄳ: 'ㄱㅅ', ㄵ: 'ㄴㅈ', ㄶ: 'ㄴㅎ', ㄺ: 'ㄹㄱ', ㄻ: 'ㄹㅁ', ㄼ: 'ㄹㅂ', ㄽ: 'ㄹㅅ', ㄾ: 'ㄹㅌ', ㄿ: 'ㄹㅍ', ㅀ: 'ㄹㅎ', ㅄ: 'ㅂㅅ' };
+const cho = s => [...s].map(c => c >= '가' && c <= '힣' ? CHO[Math.floor((c.charCodeAt(0) - 0xAC00) / 588)] : c).join('');
 // list: [품목기준코드, 이름, 업체, 모양, 0 일반 / 1 전문 / 2 모름]
 export function search(list, q, max = 40) {
+  const j = String(q).replace(/\s/g, '').replace(/[ㄳ-ㅄ]/g, c => PAIR[c] || c);
+  if (/^[ㄱ-ㅎ]{2,}$/.test(j)) return list.map(it => [it.c ??= cho(norm(splitName(it[1]).title)), it]).filter(x => x[0].startsWith(j)).sort((a, b) => a[0].length - b[0].length || (a[1][1] < b[1][1] ? -1 : 1)).slice(0, max).map(x => x[1]);
   // 「타이레놀 500mg」도 「타이레놀정500밀리그람」을 찾게, 띄어쓰기와 숫자 앞에서 끊어 낱말마다 본다
   const ks = String(q).split(/\s+|(?<=[^\d.,\s])(?=\d)/).map(norm).filter(Boolean), k = ks[0]; if (!k) return [];
   // 숫자는 앞이 이어지지 않아야 맞은 것이다. 「5」로 2.5mg이나 15mg이 나오면 함량을 잘못 고른다
@@ -102,17 +124,21 @@ export function parseCode(text) {
 
 // ---- 저장된 것 다듬기 (옮겨 온 글은 믿지 않는다) ----
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-export function cleanMed(m) {
-  if (!m || typeof m !== 'object') return null;
-  const name = str(m.name, 200).trim(); if (!name) return null;
+function sched(m) {
   const r = m.rep && typeof m.rep === 'object' ? m.rep : {}, start = isDate(m.start) ? m.start : today();
   const week = Array.isArray(r.d) ? [...new Set(r.d.filter(x => Number.isInteger(x) && x >= 0 && x < 7))] : [];
   const rep = r.k === 'week' && week.length ? { k: 'week', d: week } : r.k === 'n' && Number.isInteger(r.n) && r.n > 1 && r.n <= 90 ? { k: 'n', n: r.n }
     : r.k === 'month' && Number.isInteger(r.d) && r.d > 0 && r.d < 32 ? { k: 'month', d: r.d } : { k: 'day' };
+  return { slots: Array.isArray(m.slots) ? SLOTS.filter(s => m.slots.includes(s)) : [], rep, start, end: isDate(m.end) && m.end >= start ? m.end : '' };
+}
+export function cleanMed(m) {
+  if (!m || typeof m !== 'object') return null;
+  const name = str(m.name, 200).trim(); if (!name) return null;
+  const was = (Array.isArray(m.was) ? m.was : []).filter(w => w && typeof w === 'object' && isDate(w.to)).slice(-20).map(w => ({ to: w.to, ...sched(w) })).sort((a, b) => a.to < b.to ? -1 : 1);
   return {
     id: typeof m.id === 'string' && /^[a-z0-9-]{1,40}$/.test(m.id) ? m.id : newId(), item: /^\d{1,12}$/.test(m.item) ? m.item : '', name, maker: str(m.maker, 80), rx: [0, 1].includes(m.rx) ? m.rx : 2,
     shape: SHAPES.includes(m.shape) ? m.shape : 'pack', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : 0,
-    slots: Array.isArray(m.slots) ? SLOTS.filter(s => m.slots.includes(s)) : [], qty: str(m.qty, 20).trim(), rep, start, end: isDate(m.end) && m.end >= start ? m.end : '', exp: isDate(m.exp) ? m.exp : '',
+    ...sched(m), was, qty: str(m.qty, 20).trim(), exp: isDate(m.exp) ? m.exp : '',
   };
 }
 export const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
@@ -163,6 +189,9 @@ export function planGift(have, got) {
 
 // ---- 달력 알림(.ics) ----
 const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+// 달력에 넣은 때와 지금의 때가 같은지 견주는 열쇠. 끝나는 날이 지난 것은 달력에서도 저절로 끝나니 어긋난 것이 아니다
+export const calKeys = (meds, times, d) => [...new Set(meds.filter(m => !m.end || m.end >= d).flatMap(m => m.slots.map(s => [s, times[s], JSON.stringify(m.rep), m.end].join('|'))))].sort();
+export const calStale = (saved, cur, d) => cur.some(k => !saved.includes(k)) || saved.some(k => { const e = k.split('|').pop(); return !cur.includes(k) && !(e && e < d); });
 // 달력은 다른 기기와 나눠 볼 수 있으니 약 이름은 적지 않는다
 export function ics(meds, times, d, now = new Date()) {
   const ev = new Map();

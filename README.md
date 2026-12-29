@@ -9,5 +9,6 @@ https://leeyoy1.github.io/haru-yaktong/
 
 ## 출처
 - 약 이름과 바코드: 건강보험심사평가원 「약가마스터 의약품표준코드」(2026-11-30 기준), [공공데이터포털](https://www.data.go.kr/data/15067462/fileData.do), 공공누리 제1유형(출처표시). 한약재, 원료의약품, 수출용, 취소된 지 오래된 약을 빼고 찾기 쉽게 다듬었습니다.
+- 알약의 모양과 색, 쉬운 설명: 식품의약품안전처 「[의약품 낱알식별 정보](https://www.data.go.kr/data/15057639/openapi.do)」와 「[의약품개요정보(e약은요)](https://www.data.go.kr/data/15075057/openapi.do)」, 공공데이터포털(2026-12-30에 받음). 설명은 고치지 않고 그대로 싣습니다.
 - 바코드 읽기: [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) 3.1.9, MIT (`vendor/zxing/LICENSE`)
 - 글꼴: 주아, SIL OFL 1.1 (`jua-OFL.txt`)

@@ -1,8 +1,9 @@
 // 화면과 상관없는 셈. 브라우저, 자료만들기.mjs, 검사.mjs가 함께 쓴다.
 export const SLOTS = ['am', 'noon', 'pm', 'night'];
 export const SLOT_NAME = { am: '아침', noon: '점심', pm: '저녁', night: '자기 전' };
-export const SHAPES = ['round', 'oval', 'capsule', 'bottle', 'sachet', 'tube', 'patch', 'drop', 'pack'];
-export const COLORS = 8;
+export const SHAPES = ['round', 'oval', 'capsule', 'bottle', 'sachet', 'tube', 'patch', 'drop', 'pack', 'tri', 'square', 'diamond', 'penta', 'hexa', 'octa', 'soft']; // 보낸 링크가 차례로 가리키니 끝에만 더한다
+export const COLOR_NAME = ['하양', '노랑', '주황', '분홍', '빨강', '파랑', '초록', '갈색', '연두', '청록', '남색', '자주', '보라', '회색', '검정'];
+export const COLORS = COLOR_NAME.length;
 export const SOON = 30; // 유효기간이 이만큼 안으로 남으면 알린다(일)
 const DAY = 864e5;
 
@@ -75,10 +76,17 @@ export function shapeOf(text) {
     : /시럽|현탁|내복액|액제|내용액|엘릭서|드링크|분무|스프레이|액$/.test(t) ? 'bottle' : /연고|크림|겔|로션|안연고/.test(t) ? 'tube'
     : /패치|플라스타|카타플라|첩부|파스|패취|밴드/.test(t) ? 'patch' : /주사|수액|키트/.test(t) ? 'pack' : /장방형|타원형/.test(t) ? 'oval' : /정/.test(t) ? 'round' : 'pack';
 }
+// 식약처 낱알식별 한 줄 → [모양, 색, 둘째 색]. 둘째 색은 반반인 캡슐에만 쓴다(없으면 -1). 모양이 「기타」면 제형으로 짐작한 것(base)을 둔다
+const LOOK = { 원형: 'round', 타원형: 'oval', 장방형: 'oval', 삼각형: 'tri', 사각형: 'square', 마름모형: 'diamond', 오각형: 'penta', 육각형: 'hexa', 팔각형: 'octa' };
+const colorNo = s => Math.max(0, COLOR_NAME.indexOf(String(s || '').split(',')[0].trim()));
+export function lookOf(p, base) {
+  const f = p.FORM_CODE_NAME || '', shape = /연질캡슐/.test(f) ? (p.DRUG_SHAPE === '원형' ? 'round' : 'soft') : /캡슐/.test(f) ? 'capsule' : LOOK[p.DRUG_SHAPE] || base, c = colorNo(p.COLOR_CLASS1);
+  return [shape, c, shape === 'capsule' ? (p.COLOR_CLASS2 ? colorNo(p.COLOR_CLASS2) : c) : -1];
+}
 // 「ㅌㅇㄹㄴ」으로도 찾는다. 자판이 ㄱㅅ을 ㄳ으로 묶어 넣는 것도 푼다
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', PAIR = { ㄳ: 'ㄱㅅ', ㄵ: 'ㄴㅈ', ㄶ: 'ㄴㅎ', ㄺ: 'ㄹㄱ', ㄻ: 'ㄹㅁ', ㄼ: 'ㄹㅂ', ㄽ: 'ㄹㅅ', ㄾ: 'ㄹㅌ', ㄿ: 'ㄹㅍ', ㅀ: 'ㄹㅎ', ㅄ: 'ㅂㅅ' };
 const cho = s => [...s].map(c => c >= '가' && c <= '힣' ? CHO[Math.floor((c.charCodeAt(0) - 0xAC00) / 588)] : c).join('');
-// list: [품목기준코드, 이름, 업체, 모양, 0 일반 / 1 전문 / 2 모름]
+// list: [품목기준코드, 이름, 업체, 모양, 0 일반 / 1 전문 / 2 모름, 색, 둘째 색]. 색부터는 낱알식별 자료가 있는 약만
 export function search(list, q, max = 40) {
   const j = String(q).replace(/\s/g, '').replace(/[ㄳ-ㅄ]/g, c => PAIR[c] || c);
   if (/^[ㄱ-ㅎ]{2,}$/.test(j)) return list.map(it => [it.c ??= cho(norm(splitName(it[1]).title)), it]).filter(x => x[0].startsWith(j)).sort((a, b) => a[0].length - b[0].length || (a[1][1] < b[1][1] ? -1 : 1)).slice(0, max).map(x => x[1]);
@@ -137,7 +145,8 @@ export function cleanMed(m) {
   const was = (Array.isArray(m.was) ? m.was : []).filter(w => w && typeof w === 'object' && isDate(w.to)).slice(-20).map(w => ({ to: w.to, ...sched(w) })).sort((a, b) => a.to < b.to ? -1 : 1);
   return {
     id: typeof m.id === 'string' && /^[a-z0-9-]{1,40}$/.test(m.id) ? m.id : newId(), item: /^\d{1,12}$/.test(m.item) ? m.item : '', name, maker: str(m.maker, 80), rx: [0, 1].includes(m.rx) ? m.rx : 2,
-    shape: SHAPES.includes(m.shape) ? m.shape : 'pack', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : 0,
+    shape: SHAPES.includes(m.shape) ? m.shape : 'pack', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : 0, color2: Number.isInteger(m.color2) && m.color2 >= 0 && m.color2 < COLORS ? m.color2 : -1,
+    look: [1, 2].includes(m.look) ? m.look : 0, // 그림: 0 아직 안 맞춰 봄, 1 짐작이거나 사람이 고름, 2 식약처 자료
     ...sched(m), was, qty: str(m.qty, 20).trim(), exp: isDate(m.exp) ? m.exp : '',
   };
 }
@@ -162,7 +171,7 @@ export function unpack(text) {
 // 링크가 메신저에서 잘리지 않게 짧게 줄인다. 자료에 있는 약은 번호만 싣고 이름은 받는 쪽이 찾는다. 먹은 기록은 싣지 않는다
 const d6 = d => d ? d.slice(2).replace(/-/g, '') : 0, d10 = v => /^\d{6}$/.test(v) ? `20${v.slice(0, 2)}-${v.slice(2, 4)}-${v.slice(4)}` : '';
 export const packGift = meds => '1' + enc(meds.map(m => {
-  const r = m.rep, a = [m.item || '=' + m.name, SLOTS.reduce((n, s, i) => n | m.slots.includes(s) << i, 0), SHAPES.indexOf(m.shape), m.color, m.slots.length ? d6(m.start) : 0, d6(m.exp), d6(m.end), r.k === 'week' ? 'w' + r.d.join('') : r.k === 'n' ? 'n' + r.n : r.k === 'month' ? 'm' + r.d : 0, m.qty || 0];
+  const r = m.rep, a = [m.item || '=' + m.name, SLOTS.reduce((n, s, i) => n | m.slots.includes(s) << i, 0), SHAPES.indexOf(m.shape), m.color, m.slots.length ? d6(m.start) : 0, d6(m.exp), d6(m.end), r.k === 'week' ? 'w' + r.d.join('') : r.k === 'n' ? 'n' + r.n : r.k === 'month' ? 'm' + r.d : 0, m.qty || 0, m.color2 + 1];
   while (!a[a.length - 1]) a.pop(); return a;
 }));
 // find(번호) → 자료의 줄. 남이 만든 링크일 수 있으니 모두 cleanMed를 거친다
@@ -173,7 +182,7 @@ export function unpackGift(t, find) {
   for (const a of list) {
     if (!Array.isArray(a) || typeof a[0] !== 'string') { miss++; continue; }
     const it = a[0][0] === '=' ? ['', a[0].slice(1), '', '', 2] : find(a[0]), r = String(a[7] || ''), n = +r.slice(1);
-    const m = it && cleanMed({ item: it[0], name: it[1], maker: it[2], rx: it[4], slots: SLOTS.filter((_, i) => a[1] >> i & 1), shape: SHAPES[a[2]], color: a[3], start: d10(a[4]), exp: d10(a[5]), end: d10(a[6]), qty: a[8], rep: r[0] === 'w' ? { k: 'week', d: [...r.slice(1)].map(Number) } : r[0] === 'n' ? { k: 'n', n } : r[0] === 'm' ? { k: 'month', d: n } : null });
+    const m = it && cleanMed({ item: it[0], name: it[1], maker: it[2], rx: it[4], slots: SLOTS.filter((_, i) => a[1] >> i & 1), shape: SHAPES[a[2]], color: a[3], color2: a[9] - 1, start: d10(a[4]), exp: d10(a[5]), end: d10(a[6]), qty: a[8], rep: r[0] === 'w' ? { k: 'week', d: [...r.slice(1)].map(Number) } : r[0] === 'n' ? { k: 'n', n } : r[0] === 'm' ? { k: 'month', d: n } : null });
     m ? meds.push(m) : miss++;
   }
   return meds.length ? { meds, miss } : null;

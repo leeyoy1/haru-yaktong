@@ -102,8 +102,8 @@ main > section[hidden] { display: none; }
 .cab { margin-top: .8rem; padding: .8rem .7rem 1rem; border-radius: 1.3rem; background: var(--plastic); border: 1px solid var(--line); box-shadow: 0 .3rem 0 var(--line); }
 .cab ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1rem; } .cab li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .cab li { display: grid; } .item { display: grid; grid-template-rows: auto auto 1fr; justify-items: center; align-content: start; width: 100%; padding: .3rem 0 0; border: 0; background: none; text-align: center; border-radius: .6rem; }
-.item .art { width: 4.6rem; height: 4.6rem; transition: transform .16s var(--out); } .item:hover .art { transform: translateY(-3px); }
-.item i { width: 100%; height: .55rem; background: var(--line); box-shadow: 0 .25rem .3rem -.1rem oklch(40% .05 200 / .3); margin-top: -.25rem; } .item > span { padding: .5rem .35rem 0; min-width: 0; } .item b { display: block; line-height: 1.3; }
+.item .art { width: 4.6rem; height: 4.6rem; transition: transform .16s var(--out); } .item:hover .art, .item:hover .face { transform: translateY(-3px); } .item .pc { display: grid; place-items: end center; height: 4.6rem; } .item .face { width: auto; height: 4.1rem; max-width: min(7.4rem, 100%); margin-bottom: .3rem; transition: transform .16s var(--out); }
+.item i { width: 100%; height: .55rem; background: var(--line); box-shadow: 0 .25rem .3rem -.1rem oklch(40% .05 200 / .3); margin-top: -.25rem; } .item > span:not(.pc) { padding: .5rem .35rem 0; min-width: 0; } .item b { display: block; line-height: 1.3; }
 .tag { display: inline-block; margin-top: .25rem; padding: .08rem .55rem; border-radius: .4rem; font-size: .85rem; background: var(--well); } .tag[data-k=over] { background: var(--bad-bg); color: var(--bad); font-weight: 700; } .tag[data-k=soon] { background: var(--soon-bg); color: var(--soon); font-weight: 700; }
 .alert { margin-top: .8rem; padding: .8rem 1rem; border-radius: var(--r); background: var(--bad-bg); } .alert.soft { background: var(--soon-bg); }
 #shelf h2 { margin-top: 1.4rem; }

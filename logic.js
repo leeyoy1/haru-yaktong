@@ -123,11 +123,42 @@ export function cleanState(s) {
     for (const k of SLOTS) if (day[k] && Array.isArray(day[k].ids)) (log[d] ??= {})[k] = { t: /^\d\d:\d\d$/.test(day[k].t) ? day[k].t : '', ids: day[k].ids.filter(x => typeof x === 'string').slice(0, 200) };
   return { meds, log };
 }
+const enc = v => { let b = ''; for (const c of new TextEncoder().encode(JSON.stringify(v))) b += String.fromCharCode(c); return btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); };
+const dec = t => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
 const HEAD = '하루약통1:';
-export function pack(state) { let b = ''; for (const c of new TextEncoder().encode(JSON.stringify({ meds: state.meds, log: state.log }))) b += String.fromCharCode(c); return HEAD + btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); }
+export const pack = state => HEAD + enc({ meds: state.meds, log: state.log });
 export function unpack(text) {
   const m = /하루약통1:([\w-]+)/.exec(String(text).normalize('NFC').replace(/\s/g, '')); if (!m) return null;
-  try { const s = cleanState(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))))); return s.meds.length ? s : null; } catch { return null; }
+  try { const s = cleanState(dec(m[1])); return s.meds.length ? s : null; } catch { return null; }
+}
+
+// ---- 링크로 건네기 ----
+// 링크가 메신저에서 잘리지 않게 짧게 줄인다. 자료에 있는 약은 번호만 싣고 이름은 받는 쪽이 찾는다. 먹은 기록은 싣지 않는다
+const d6 = d => d ? d.slice(2).replace(/-/g, '') : 0, d10 = v => /^\d{6}$/.test(v) ? `20${v.slice(0, 2)}-${v.slice(2, 4)}-${v.slice(4)}` : '';
+export const packGift = meds => '1' + enc(meds.map(m => {
+  const r = m.rep, a = [m.item || '=' + m.name, SLOTS.reduce((n, s, i) => n | m.slots.includes(s) << i, 0), SHAPES.indexOf(m.shape), m.color, m.slots.length ? d6(m.start) : 0, d6(m.exp), d6(m.end), r.k === 'week' ? 'w' + r.d.join('') : r.k === 'n' ? 'n' + r.n : r.k === 'month' ? 'm' + r.d : 0, m.qty || 0];
+  while (!a[a.length - 1]) a.pop(); return a;
+}));
+// find(번호) → 자료의 줄. 남이 만든 링크일 수 있으니 모두 cleanMed를 거친다
+export function unpackGift(t, find) {
+  let list; try { if (t[0] !== '1' || t.length > 40000) return null; list = dec(t.slice(1)); } catch { return null; }
+  if (!Array.isArray(list) || !list.length || list.length > 200) return null;
+  const meds = []; let miss = 0;
+  for (const a of list) {
+    if (!Array.isArray(a) || typeof a[0] !== 'string') { miss++; continue; }
+    const it = a[0][0] === '=' ? ['', a[0].slice(1), '', '', 2] : find(a[0]), r = String(a[7] || ''), n = +r.slice(1);
+    const m = it && cleanMed({ item: it[0], name: it[1], maker: it[2], rx: it[4], slots: SLOTS.filter((_, i) => a[1] >> i & 1), shape: SHAPES[a[2]], color: a[3], start: d10(a[4]), exp: d10(a[5]), end: d10(a[6]), qty: a[8], rep: r[0] === 'w' ? { k: 'week', d: [...r.slice(1)].map(Number) } : r[0] === 'n' ? { k: 'n', n } : r[0] === 'm' ? { k: 'month', d: n } : null });
+    m ? meds.push(m) : miss++;
+  }
+  return meds.length ? { meds, miss } : null;
+}
+// 이미 있는 약은 하나 더 만들지 않고 고친다. 같은 약이 두 칸이 되면 두 번 먹을 수 있다
+export function planGift(have, got) {
+  const same = (a, b) => a.item ? a.item === b.item : !b.item && a.name === b.name, key = m => JSON.stringify([m.slots, m.rep.k === 'week' ? [...m.rep.d].sort() : m.rep, m.rep.k === 'n' ? m.start : '', m.end, m.exp, m.qty]), used = new Set();
+  return got.map(m => {
+    const olds = have.filter(x => same(x, m) && !used.has(x.id)), old = olds.find(x => key(x) === key(m)) || olds[0]; if (!old) return { k: 'new', m };
+    used.add(old.id); return key(old) === key(m) ? { k: 'same', m: old, old } : { k: 'change', old, m: { ...m, id: old.id } };
+  });
 }
 
 // ---- 달력 알림(.ics) ----

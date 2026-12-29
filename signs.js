@@ -23,7 +23,7 @@ const WHO = [
   ['milk', /유당|갈락토/, () => '유당이 안 맞는 분'],
 ];
 const DO = [
-  ['alcohol', /음주(?!자)|(?<![가-힣])술(?=[을은이과,\s])|알코올(?:성 ?음료|을 ?(?:섭취|복용|마시|투여)|(?:과|이나|, )[^.]*(?:함께|병용|동시))/, (s, lv) => lv === 'no' ? '술 마시지 않기' : '술 마실 때 조심'],
+  ['alcohol', /음주(?!자)|(?<![가-힣])술(?=[을은이과,\s])|알코올(?:성 ?음료|을 ?(?:섭취|복용|마시|투여)|(?:과|이나|, )[^.]*(?:함께|병용|동시))/, (s, lv) => lv !== 'no' ? '술 마실 때 조심' : /(?:알코올|술)[^.,]{0,8}(?:복용|투여|섭취|마신)[^.,]{0,6}(?:사람|환자)/.test(s) ? '술 마셨으면 먹지 않기' : '술 마시지 않기'],
   ['drive', /운전|기계 ?(?:조작|류)/, (s, lv) => lv === 'no' ? '운전하지 않기' : '운전할 때 조심'],
   ['tea', /녹차|홍차|커피|탄닌/, (s, lv) => [/녹차|홍차|탄닌/.test(s) && '녹차, 홍차', /커피/.test(s) && '커피'].filter(Boolean).join(', ') + (lv === 'no' ? ' 피하기' : ' 조심')],
   ['dairy', /^(?!.*(?:먹었을|삼켰을) 경우).*(?:우유(?! ?알칼|[ -]?알카)|유제품)/, (s, lv) => lv === 'no' ? '우유와 함께 먹지 않기' : '우유 조심'],
@@ -67,5 +67,9 @@ export function signsOf(e) {
   // 「하지 마세요」에 이미 있는 말은 「먼저 물어보세요」에 다시 적지 않는다. 나이나 「심한」처럼 조건이 다르면 둘 다 남긴다
   const said = new Set(never.flatMap(x => x.t.split(', ').map(t => x.k + t))), rest = who('ask').map(x => ({ ...x, t: x.t.split(', ').filter(t => !said.has(x.k + t)).join(', ') })).filter(x => x.t);
   const doing = join(all.filter(x => x.lv === 'ask' && !PEOPLE.has(x.k))).filter(x => !dont.some(y => y.k === x.k));
-  return { dont, never, ask: [...doing, ...rest], keep: join(all.filter(x => x.lv === 'keep' || ['wet', 'reach', 'ice', 'fire'].includes(x.k) || x.t === '빛 피하기')) };
+  // 술은 맨 앞에. 「술 마시지 않기」가 있으면 「자주 드시는 분은 물어보세요」는 빼서, 가끔 마시니 괜찮다고 읽지 않게 한다(글에는 그대로 있다)
+  dont.sort((a, b) => (b.k === 'alcohol') - (a.k === 'alcohol')); const dry = dont.some(x => x.k === 'alcohol');
+  // 같이 먹으면 안 되는 약이 무엇인지는 식약처 문장을 그대로 보여 준다
+  const mix = [2, 4].flatMap(f => part(e[f]).flatMap(split)).filter(s => lineSigns(s, 2).concat(lineSigns(s, 4)).some(x => x.k === 'meds' && x.lv === 'no')).slice(0, 3);
+  return { mix, dont, never, ask: [...doing, ...rest].filter(x => !(dry && x.k === 'drinker')), keep: join(all.filter(x => x.lv === 'keep' || ['wet', 'reach', 'ice', 'fire'].includes(x.k) || x.t === '빛 피하기')) };
 }

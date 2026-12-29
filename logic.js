@@ -83,10 +83,14 @@ export function lookOf(p, base) {
   const f = p.FORM_CODE_NAME || '', shape = /연질캡슐/.test(f) ? (p.DRUG_SHAPE === '원형' ? 'round' : 'soft') : /캡슐/.test(f) ? 'capsule' : LOOK[p.DRUG_SHAPE] || base, c = colorNo(p.COLOR_CLASS1);
   return [shape, c, shape === 'capsule' ? (p.COLOR_CLASS2 ? colorNo(p.COLOR_CLASS2) : c) : -1];
 }
+// 식약처 분류 → 쉬운 말. 뜻이 틀릴 수 있는 분류는 뺀다: 플라빅스(혈전약)는 콜레스테롤약과 같은 「동맥경화용제」이고,
+// 뇌전증약은 신경통에도 쓰며, 정신과약과 항암제는 남이 화면을 볼 수 있어 적지 않는다
+const KIND = { 혈압강하제: '혈압약', 당뇨병용제: '당뇨약', 동맥경화용제: '동맥경화약', '해열.진통.소염제': '진통제', 소화성궤양용제: '위장약', 제산제: '위장약', 건위소화제: '소화제', 항히스타민제: '알레르기약', '기타의 알레르기용약': '알레르기약', 진해거담제: '기침, 가래약', 골격근이완제: '근육 푸는 약', 간장질환용제: '간약', 혈액응고저지제: '피가 굳지 않게 하는 약', 통풍치료제: '통풍약', 이뇨제: '이뇨제', '갑상선, 부갑상선호르몬제': '갑상선약', '주로 그람양성, 음성균에 작용하는 것': '항생제', '주로 그람양성균에 작용하는 것': '항생제', '주로 그람양성균, 리케치아, 비루스에 작용하는 것': '항생제', '기타의 비타민제': '비타민', '비타민 B제(비타민 B1을 제외)': '비타민', '비타민 A 및 D제': '비타민', '혼합비타민제(비타민AD 혼합제제를 제외)': '비타민', 칼슘제: '칼슘제', 구충제: '구충제', 치과구강용약: '잇몸약' };
+export const kindOf = p => KIND[p.CLASS_NAME] || '';
 // 「ㅌㅇㄹㄴ」으로도 찾는다. 자판이 ㄱㅅ을 ㄳ으로 묶어 넣는 것도 푼다
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', PAIR = { ㄳ: 'ㄱㅅ', ㄵ: 'ㄴㅈ', ㄶ: 'ㄴㅎ', ㄺ: 'ㄹㄱ', ㄻ: 'ㄹㅁ', ㄼ: 'ㄹㅂ', ㄽ: 'ㄹㅅ', ㄾ: 'ㄹㅌ', ㄿ: 'ㄹㅍ', ㅀ: 'ㄹㅎ', ㅄ: 'ㅂㅅ' };
 const cho = s => [...s].map(c => c >= '가' && c <= '힣' ? CHO[Math.floor((c.charCodeAt(0) - 0xAC00) / 588)] : c).join('');
-// list: [품목기준코드, 이름, 업체, 모양, 0 일반 / 1 전문 / 2 모름, 색, 둘째 색]. 색부터는 낱알식별 자료가 있는 약만
+// list: [품목기준코드, 이름, 업체, 모양, 0 일반 / 1 전문 / 2 모름, 색, 둘째 색, 무슨 약]. 색부터는 낱알식별 자료가 있는 약만
 export function search(list, q, max = 40) {
   const j = String(q).replace(/\s/g, '').replace(/[ㄳ-ㅄ]/g, c => PAIR[c] || c);
   if (/^[ㄱ-ㅎ]{2,}$/.test(j)) return list.map(it => [it.c ??= cho(norm(splitName(it[1]).title)), it]).filter(x => x[0].startsWith(j)).sort((a, b) => a[0].length - b[0].length || (a[1][1] < b[1][1] ? -1 : 1)).slice(0, max).map(x => x[1]);
@@ -146,6 +150,7 @@ export function cleanMed(m) {
   return {
     id: typeof m.id === 'string' && /^[a-z0-9-]{1,40}$/.test(m.id) ? m.id : newId(), item: /^\d{1,12}$/.test(m.item) ? m.item : '', name, maker: str(m.maker, 80), rx: [0, 1].includes(m.rx) ? m.rx : 2,
     shape: SHAPES.includes(m.shape) ? m.shape : 'pack', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : 0, color2: Number.isInteger(m.color2) && m.color2 >= 0 && m.color2 < COLORS ? m.color2 : -1,
+    kind: typeof m.kind === 'string' ? str(m.kind, 20) : /^\d{1,12}$/.test(m.item) ? null : '', // null이면 아직 안 찾아본 것
     look: [1, 2].includes(m.look) ? m.look : 0, // 그림: 0 아직 안 맞춰 봄, 1 짐작이거나 사람이 고름, 2 식약처 자료
     ...sched(m), was, qty: str(m.qty, 20).trim(), exp: isDate(m.exp) ? m.exp : '',
   };

@@ -39,13 +39,17 @@ function write(t, cx, cy, w, h) {
   const f = fit(t, w, h); if (!f) return null; if (!f.ls) return '';
   return f.ls.map((l, i) => { let x = cx - lineW(l) * f.s / 2; const y = cy + (i - (f.ls.length - 1) / 2) * f.s * 1.12; return l.map(word => { const W = wordW(word) * f.s, at = x; x += W + .34 * f.s; return word === '마크' ? `<circle cx="${r1(at + W / 2)}" cy="${r1(y)}" r="${r1(f.s * .44)}" class="mk"/>` : `<text x="${r1(at)}" y="${r1(y + f.s * .36)}" font-size="${r1(f.s)}" textLength="${r1(W)}" lengthAdjust="spacingAndGlyphs">${xml(word)}</text>`; }).join(''); }).join('');
 }
-export function face(shape, capsule, color, color2, t, label) {
+// tight면 둘레의 빈자리를 잘라 목록의 좁은 자리에 크게 놓는다
+const CUT = { 원형: '22 2 76 76', 타원형: '2 7 116 66', 장방형: '2 13 116 54', 사각형: '24 4 72 72', 마름모형: '8 1 104 78', 삼각형: '16 3 88 78', 오각형: '20 2 80 76', 육각형: '10 5 100 70', 팔각형: '22 2 76 76' };
+export function face(shape, capsule, color, color2, t, label, tight) {
   const b = BODY[shape]; if (!b) return ''; const [body, y, w, h] = b, parts = t.split(/[|╋]/).map(s => s.trim()); while (parts.length > 2 && !parts.at(-1)) parts.pop(); while (parts.length > 2 && !parts[0]) parts.shift(); const n = parts.length, four = t.includes('╋') || n > 3 || (t.match(/\|/g) || []).length > 3; let lines = '', text;
   if (n === 1) text = [write(parts[0], 60, y, w, h)];
   else if (four) { lines = `<path d="M60 ${y - h / 2 - 4}v${h + 8}M${60 - w / 2} ${y}h${w}"/>`; const q = parts.filter(Boolean); text = q.length === 1 ? [write(q[0], 60 - w / 4, y - h / 4, w * .42, h * .4)] : q.map((s, i) => write(s, 60 + (i % 2 ? 1 : -1) * w / 4, y + (i < 2 ? -1 : 1) * h / 4, w * .42, h * .4)); }
   else { const c = w / n; lines = `<path d="${parts.slice(1).map((_, i) => `M${r1(60 - w / 2 + c * (i + 1))} ${y - h / 2 - 5}v${h + 10}`).join('')}"/>`; text = parts.map((s, i) => write(s, 60 - w / 2 + c * (i + .5), y, c * .86, h)); }
-  return `<svg class="face" data-c="${color}"${color2 >= 0 ? ` data-c2="${color2}"` : ''} viewBox="0 0 120 80" role="img" aria-label="${xml(label)}"><g class="bd">${capsule && shape === '장방형' ? CAP : body}</g><g class="cut">${lines}</g><g class="tx">${text.some(x => x === null) ? '' : text.join('')}</g></svg>`;
+  return `<svg class="face" data-c="${color}"${color2 >= 0 ? ` data-c2="${color2}"` : ''} viewBox="${tight ? CUT[shape] : '0 0 120 80'}" role="img" aria-label="${xml(label)}"><g class="bd">${capsule && shape === '장방형' ? CAP : body}</g><g class="cut">${lines}</g><g class="tx">${text.some(x => x === null) ? '' : text.join('')}</g></svg>`;
 }
+// 목록에 놓을 한 면. 글자가 있는 쪽을 고른다. 그릴 수 없는 모양이면 빈 글
+export function mini(m) { const [f = '', b = '', s = ''] = String(m.mark || '').split('\t'), has = t => /[^|╋\s]/.test(t.replace(/마크/g, '')), t = has(f) || !has(b) ? f || b : b; return m.look === 2 ? face(s, m.shape === 'capsule', m.color, m.color2, t, t.replace(/[|╋]/g, ' ').replace(/마크/g, '회사 마크').trim() || '글자 없음', true) : ''; }
 export const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 // 주의 그림. 하지 말라는 것은 빨간 동그라미에 빗금, 먼저 물을 것은 노란 세모, 멈출 것은 여덟모, 두는 법은 네모. 색을 못 가려도 모양으로 안다
 const G = {

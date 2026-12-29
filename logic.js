@@ -159,7 +159,7 @@ export function cleanMed(m) {
   return {
     id: typeof m.id === 'string' && /^[a-z0-9-]{1,40}$/.test(m.id) ? m.id : newId(), item: /^\d{1,12}$/.test(m.item) ? m.item : '', name, maker: str(m.maker, 80), rx: [0, 1].includes(m.rx) ? m.rx : 2,
     shape: SHAPES.includes(m.shape) ? m.shape : 'pack', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : 0, color2: Number.isInteger(m.color2) && m.color2 >= 0 && m.color2 < COLORS ? m.color2 : -1,
-    mark: typeof m.mark === 'string' ? str(m.mark, 90) : /^\d{1,12}$/.test(m.item) ? null : '', // 앞뒤에 새겨진 글자. 탭으로 가른다
+    mark: typeof m.mark === 'string' && (!m.mark || m.mark.split('\t').length === 3) ? str(m.mark, 120) : /^\d{1,12}$/.test(m.item) ? null : '', // 앞 글자, 뒤 글자, 모양. 탭으로 가른다. null이면 아직 안 찾아본 것(모양을 적지 않던 예전 판도)
     kind: typeof m.kind === 'string' ? str(m.kind, 20) : /^\d{1,12}$/.test(m.item) ? null : '', // null이면 아직 안 찾아본 것
     look: [1, 2].includes(m.look) ? m.look : 0, // 그림: 0 아직 안 맞춰 봄, 1 짐작이거나 사람이 고름, 2 식약처 자료
     ...sched(m), was, qty: str(m.qty, 20).trim(), exp: isDate(m.exp) ? m.exp : '',

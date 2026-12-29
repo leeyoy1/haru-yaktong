@@ -1,5 +1,5 @@
 import * as L from './logic.js';
-import { face, art, icon, sign } from './art.js';
+import { face, mini, art, icon, sign } from './art.js';
 import { signsOf, lineSigns, rxSigns, rxSigns1, rxWho } from './signs.js';
 import { indexOf, readBag, CLEAR } from './bag.js';
 
@@ -50,7 +50,7 @@ const isLate = b => day === now && b.left.some(m => m.start < now) && L.SLOTS.in
 const early = b => day === now && L.SLOTS.indexOf(b.slot) > nowSlot();
 const cell = (b, canEat) => `<article class="cell" data-slot="${b.slot}"${b.done ? ' data-done' : ''}><div class="lip"></div><div class="well"><div class="in"><div class="pad">
   <header><h2>${L.SLOT_NAME[b.slot]}</h2>${canEat && day === now && b.slot === L.slotNow(new Date().getHours()) ? '<span class="now">지금</span>' : isLate(b) ? '<span class="tag" data-k="soon">지났어요</span>' : ''}<span class="muted">${b.left.length || b.list.length}가지</span></header>
-  ${b.list.map(m => { const took = !b.left.includes(m); return `<button type="button" class="pill${took ? ' took' : ''}" data-med="${m.id}" data-in="${b.slot}">${pic(m)}<span>${nameHtml(m)}<span class="muted">${took ? '먹었어요' : esc([m.kind, m.qty && '한 번에 ' + m.qty].filter(Boolean).join(', '))}</span></span>${icon('go')}</button>`; }).join('')}
+  ${b.list.map(m => { const took = !b.left.includes(m); return `<button type="button" class="pill${took ? ' took' : ''}" data-med="${m.id}" data-in="${b.slot}"><span class="pc">${mini(m) || pic(m)}</span><span>${nameHtml(m)}<span class="muted">${took ? '먹었어요' : esc([m.kind, m.qty && '한 번에 ' + m.qty].filter(Boolean).join(', '))}</span></span>${icon('go')}</button>`; }).join('')}
   <button type="button" class="btn eat${early(b) ? ' early' : ''}">${early(b) ? '미리 먹었으면 누르세요' : b.left.length > 1 ? `${b.left.length}가지 다 먹고 누르세요` : '먹고 나서 누르세요'}</button></div></div></div>${lid(b)}</article>`;
 const lid = b => `<button type="button" class="lid" aria-label="${L.SLOT_NAME[b.slot]} 약 먹었어요. 누르면 뚜껑을 다시 열어요"><span><b>${L.SLOT_NAME[b.slot]}</b><small>${b.time ? short(b.time) + '에 먹음' : '먹음'}</small></span><em>되돌리기</em>${icon('check')}</button>`;
 

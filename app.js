@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import { art, icon, sign } from './art.js';
 import { signsOf, lineSigns } from './signs.js';
+import { indexOf, readBag, CLEAR } from './bag.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -164,7 +165,7 @@ function sheet(title, body) {
 }
 const close = () => dlg.open && dlg.close();
 dlg.addEventListener('close', () => { if (dlg.open) return; onClose?.(); onClose = null; document.body.append($('#toast')); dlg.innerHTML = ''; });
-dlg.addEventListener('click', e => { if (e.target === dlg && !$('#f', dlg)) close(); if (e.target.closest('[data-x]')) close(); });
+dlg.addEventListener('click', e => { if (e.target === dlg && !$('#f, #bf, .prog', dlg)) close(); if (e.target.closest('[data-x]')) close(); });
 
 // ---- 약 목록(심평원 표준코드) ----
 let namesP, ready = false;
@@ -195,7 +196,7 @@ async function freshen() {
 const story = async id => { const r = await fetch(`data/info/${id.slice(-2)}.json`); if (r.status === 404) return {}; if (!r.ok) throw 0; return (await r.json())[id] || {}; };
 
 // 처방약은 거의 봉지에 담겨 오고 이름을 모르는 분이 많다. 그래서 봉지약을 맨 앞에 둔다
-function ways() { const w = (go, pic, t, s) => `<button type="button" data-go="${go}">${pic}<span><b>${t}</b><small>${s}</small></span>${icon('go')}</button>`; return `<div class="ways">${w('pouch', art('sachet', 5), '약국에서 받은 봉지약', '약 이름을 몰라도 돼요')}${w('scan', art('pack', 3), '상자에 든 약', '바코드를 찍으면 이름이 들어가요')}${w('find', `<span class="find">${icon('find')}</span>`, '이름을 아는 약', '몇 글자만 적으면 찾아 드려요')}</div>`; }
+function ways() { const w = (go, pic, t, s) => `<button type="button" data-go="${go}">${pic}<span><b>${t}</b><small>${s}</small></span>${icon('go')}</button>`; return `<div class="ways">${w('photo', `<span class="find">${icon('cam')}</span>`, '약봉투나 처방전 찍기', '여러 약을 한 번에 넣어요')}${w('pouch', art('sachet', 5), '약국에서 받은 봉지약', '약 이름을 몰라도 돼요')}${w('scan', art('pack', 3), '상자에 든 약', '바코드를 찍으면 이름이 들어가요')}${w('find', `<span class="find">${icon('find')}</span>`, '이름을 아는 약', '몇 글자만 적으면 찾아 드려요')}</div>`; }
 function adder() { sheet('어떤 약을 넣을까요?', ways() + `<button type="button" class="btn line" data-go="look">${icon('find')}넣지 않고 약 설명만 보기</button>`); }
 // 약통에 넣지 않고 먹어도 되는지, 무엇을 조심하는지만 본다
 const look = () => finder({ look: true });
@@ -253,6 +254,68 @@ async function scanner() {
   const tr = stream.getVideoTracks()[0], tb = $('#torch', el);
   if (tr.getCapabilities?.().torch) { let lit = false; tb.hidden = false; tb.onclick = () => tr.applyConstraints({ advanced: [{ torch: lit = !lit }] }).then(() => tb.lastChild.textContent = lit ? '불 끄기' : '불 켜기', () => tb.hidden = true); }
   while (on) { if (v.videoWidth) try { const r = await decode(draw(v, v.videoWidth, v.videoHeight, 1280, .7)); if (r) { got(r); return; } } catch { } await new Promise(r => setTimeout(r, 160)); }
+}
+
+// ---- 약봉투나 처방전 찍기 ----
+// 사진은 일꾼(ocr-worker.js)이 휴대폰 안에서 읽는다. 창을 닫으면 일꾼도 사진도 함께 버린다
+let nameIx;
+function photo(msg) {
+  const el = sheet('약봉투나 처방전 찍기', `<p>약 이름이 모두 나오게, 밝은 곳에서 찍어 주세요. <b>휴대폰을 두 손으로 잡으면</b> 덜 흔들려 잘 읽혀요.</p><p class="err" role="alert">${typeof msg === 'string' ? esc(msg) : ''}</p>
+    <div class="stack"><label class="btn file">${icon('cam')}사진 찍기<input type="file" accept="image/*" capture="environment"></label><label class="btn line file">찍어 둔 사진 고르기<input type="file" accept="image/*" id="pick"></label></div>
+    <p class="note muted small">${icon('lock')}<span>사진은 이 휴대폰 안에서만 읽어요. 어디로 보내거나 저장하지 않아요.</span></p><p class="muted small">처음 한 번은 글자 읽는 도구를 받아요(30MB쯤). 와이파이에서 하면 좋아요.</p>`);
+  if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') { el.innerHTML = '<p>이 휴대폰에서는 사진 속 글자를 읽을 수 없어요. 약 이름으로 찾거나 봉지약으로 넣어 주세요.</p>' + ways(); $('[data-go=photo]', el).remove(); return; }
+  $$('input', el).forEach(i => i.onchange = () => i.files[0] && readPhoto(i.files[0]));
+}
+async function readPhoto(file) {
+  const el = sheet('사진을 읽고 있어요', `<div class="prog"><progress max="1" aria-label="얼마나 됐는지"></progress></div><p role="status" id="ps">사진을 여는 중이에요.</p><p class="muted small">길면 1분쯤 걸려요. 창을 닫으면 멈춰요.</p>`), bar = $('progress', el), say = t => { const p = $('#ps', el); if (p.textContent !== t) p.textContent = t; };
+  let wk = null, alive = true; onClose = () => { alive = false; wk?.terminate(); };
+  try {
+    let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('사진을 열지 못했어요. 다른 사진으로 해 주세요.'); }
+    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), pic0 = document.createElement('canvas'); pic0.width = Math.round(bmp.width * k); pic0.height = Math.round(bmp.height * k); const g = pic0.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, pic0.width, pic0.height); bmp.close(); const all = await names().catch(() => { throw new Error(NET); }); if (!alive) return; const { data, width, height } = g.getImageData(0, 0, pic0.width, pic0.height);
+    const r = await new Promise((ok, no) => {
+      wk = new Worker('./ocr-worker.js', { type: 'module' }); wk.onerror = () => no(new Error('이 휴대폰에서는 사진 속 글자를 읽지 못했어요. 약 이름으로 찾아 주세요.'));
+      wk.onmessage = ({ data: m }) => { if (m.step === 'done') ok(m); else if (m.step === 'fail') no(new Error(/받지|덜 받음|fetch|network|load failed/i.test(m.why) ? '글자 읽는 도구를 받지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.' : '이 휴대폰에서는 사진 속 글자를 읽지 못했어요. 약 이름으로 찾아 주세요.')); else if (m.step === 'load') { bar.value = m.p; say(m.p < 1 ? `글자 읽는 도구를 받는 중이에요. ${Math.round(m.p * 100)}%` : '글자 읽을 준비를 하고 있어요.'); } else if (m.step === 'find') { bar.removeAttribute('value'); say('사진에서 글자를 찾는 중이에요.'); } else { bar.value = m.n / m.all; say(`${m.all}줄 가운데 ${m.n}줄을 읽었어요.`); } };
+      wk.postMessage({ id: 1, img: { data, width, height } }, [data.buffer]);
+    });
+    if (!alive) return; wk.terminate(); wk = null; nameIx ??= indexOf(all.list); review(readBag(nameIx, r.lines), cutter(pic0, r.deg, r.tilt));
+  } catch (e) { if (alive) { onClose = null; wk?.terminate(); photo(e.message); } }
+}
+// 읽은 자리를 사진에서 오려 낸다. 줄의 자리는 사진을 deg만큼 세우고 기울기(tilt)를 편 좌표다
+function cutter(src, deg, tilt) {
+  const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }; let im = src;
+  if (deg % 360) { const q = deg % 180 !== 0, [c, g] = cv(q ? src.height : src.width, q ? src.width : src.height); g.translate(c.width / 2, c.height / 2); g.rotate(deg * Math.PI / 180); g.drawImage(src, -src.width / 2, -src.height / 2); im = c; }
+  const c = Math.cos(tilt), s = Math.sin(tilt); return b => { const p = 10, u = (b.x0 + b.x1) / 2, v = (b.y0 + b.y1) / 2, w = b.x1 - b.x0 + p * 2, h = b.y1 - b.y0 + p, k = Math.min(1, 1000 / w), [o, g] = cv(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))); g.scale(k, k); g.translate(w / 2, h / 2); g.rotate(-tilt); g.translate(-(u * c - v * s), -(u * s + v * c)); g.drawImage(im, 0, 0); return o.toDataURL('image/jpeg', .82); };
+}
+// 읽은 것을 사진과 나란히 보여 주고, 사람이 확인한 것만 넣는다
+function review({ drugs, lost, clear }, cut) {
+  const again = `<button type="button" class="btn line" data-go="photo">${icon('cam')}다시 찍기</button>`, blur = clear < CLEAR;
+  if (!drugs.length) { sheet('약을 찾지 못했어요', `<p>${blur ? '글자가 흐려서 읽지 못했어요. 밝은 곳에서 두 손으로 잡고 다시 찍어 주세요.' : '사진에서 약 이름을 찾지 못했어요. 약 이름이 적힌 쪽을 찍어 주세요.'}</p><div class="stack">${again}</div><p class="or">사진 대신 이렇게 넣을 수도 있어요.</p>${ways()}`); $('#dlg .ways [data-go=photo]').remove(); return; }
+  const have = it => S.meds.some(m => m.item === it[0] && !ended(m)), label = it => `<b>${nameHtml({ name: it[1] }).slice(3, -4)}</b><small>${esc([it[7], it[2]].filter(Boolean).join(', '))}</small>`;
+  const el = sheet('사진과 같은지 봐 주세요', `<form id="bf" class="db" novalidate>${blur ? `<div class="alert soft stack"><p><b>글자가 흐려요.</b> 다시 찍으면 더 잘 읽혀요. 빠진 약이 있을 수 있어요.</p>${again}</div>` : ''}
+    <p>약 <b>${drugs.length}가지</b>를 찾았어요. 봉투에 적힌 가짓수와 같은지 세어 보고, 이름과 <b>숫자(mg)</b>가 사진과 같은지 하나씩 봐 주세요.</p>
+    <ul class="bag">${drugs.map((d, i) => `<li data-i="${i}"${d.sure ? '' : ' data-ask data-off'}><div class="shots">${d.spans.map((s, k) => `<img class="shot" src="${cut(s)}" alt="${k ? '사진에서 이름 옆에 적힌 것' : `사진에서 읽은 글자: ${esc(d.line.t)}`}">`).join('')}</div>
+      ${d.sure ? `<label class="chk"><input type="checkbox" name="on${i}" checked>${pic(lookFrom(d.cand[0]))}<span>${label(d.cand[0])}</span></label>` : `<fieldset class="field"><legend>글자가 또렷하지 않아요. 사진과 같은 약을 골라 주세요.</legend>${d.cand.map((c, j) => `<label class="opt"><input type="radio" name="on${i}" value="${j}">${pic(lookFrom(c))}<span>${label(c)}</span></label>`).join('')}<label class="opt"><input type="radio" name="on${i}" value="no"><span>이 가운데 없어요</span></label></fieldset>`}
+      ${d.cand.some(have) ? '<p class="alert soft">이미 넣어 둔 약이에요. 넣으면 이 내용으로 바뀌어요.</p>' : ''}
+      <div class="how2 stack"><fieldset class="field"><legend>언제 먹어요?${d.times === 1 && !d.slots.length ? ' (하루 한 번)' : ''}</legend><div class="pick">${L.SLOTS.map(s => `<label data-slot="${s}"><input type="checkbox" name="s${i}" value="${s}"${d.slots.includes(s) ? ' checked' : ''}><span>${L.SLOT_NAME[s]}</span></label>`).join('')}</div></fieldset>
+      <div class="two2"><label>한 번에<input type="text" name="q${i}" maxlength="20" placeholder="예: 1알" value="${esc(d.qty)}"></label><label>오늘부터 며칠<input type="number" name="d${i}" min="1" max="365" inputmode="numeric" placeholder="계속" value="${d.days || ''}"></label></div></div></li>`).join('')}</ul>
+    ${lost.length ? `<div class="alert soft"><p><b>약 같은데 이름을 못 찾은 글자가 있어요.</b> 저장한 뒤 「약 넣기」에서 이름으로 찾아 넣어 주세요.</p>${lost.map(l => `<img class="shot" src="${cut({ x0: l.x, x1: l.x + l.w, y0: l.y - l.h * .7, y1: l.y + l.h * .7 })}" alt="${esc(l.t)}">`).join('')}</div>` : ''}
+    <div class="save"><p class="err" role="alert"></p><button class="btn"></button></div></form>`);
+  const f = $('#bf', el), li = i => $(`[data-i="${i}"]`, f), pickOf = i => { const d = drugs[i], x = f.elements['on' + i]; return d.sure ? (x.checked ? d.cand[0] : null) : x.value === 'no' ? null : x.value ? d.cand[+x.value] : undefined; }, slotsOf = i => [...f.elements['s' + i]].filter(x => x.checked).map(x => x.value);
+  const show = () => { drugs.forEach((d, i) => li(i).toggleAttribute('data-off', !pickOf(i))); const n = drugs.filter((d, i) => pickOf(i)).length; $('.save .btn', f).textContent = n ? `맞아요, ${n}가지 넣기` : '고른 약이 없어요'; };
+  f.onchange = () => { $('.err', f).textContent = ''; show(); };
+  f.onsubmit = e => {
+    e.preventDefault(); const bad = (t, i) => { $('.err', f).textContent = t; if (i !== undefined) { li(i).scrollIntoView({ block: 'start' }); $('input', li(i)).focus({ preventScroll: true }); } }, got = [];
+    for (let i = 0; i < drugs.length; i++) {
+      const it = pickOf(i); if (it === undefined) return bad('사진과 같은 약을 고르거나 「이 가운데 없어요」를 눌러 주세요.', i); if (!it) continue;
+      const slots = slotsOf(i), v = f.elements['d' + i].value.trim(), n = +v; if (!slots.length) return bad(`${plainName({ name: it[1] })}, 언제 먹는지 눌러 주세요.`, i); if (v && !(Number.isInteger(n) && n > 0 && n <= 365)) return bad('며칠인지 1에서 365 사이로 적어 주세요. 계속 먹으면 비워 두세요.', i);
+      got.push(L.cleanMed({ item: it[0], name: it[1], maker: it[2], rx: it[4], ...lookFrom(it), slots, qty: f.elements['q' + i].value, start: now, end: v ? L.addDays(now, n - 1) : '' }));
+    }
+    if (!got.length) return bad('넣을 약을 하나는 골라 주세요.');
+    const old = S.meds, plan = L.planGift(old.filter(m => !ended(m)), got), ch = new Map(plan.filter(p => p.k === 'change').map(p => [p.old.id, p.m])), add = plan.filter(p => p.k === 'new').map(p => p.m); if (old.length + add.length > 200) return bad('약이 200개를 넘어요. 다 먹은 약을 지워 주세요.');
+    S.meds = [...old.map(m => ch.has(m.id) ? L.revise(m, { ...ch.get(m.id), start: m.start }, now) : m), ...add]; if (!save()) { S.meds = old; return; }
+    navigator.storage?.persist?.().catch(() => 0); close(); day = now; if (location.hash !== '#today') location.hash = '#today'; render(); scrollTo(0, 0); toast(`약 ${got.length}가지를 넣었어요.`, '되돌리기', () => { S.meds = old; save(); render(); });
+  };
+  show();
 }
 
 // ---- 약 적기 ----
@@ -416,7 +479,7 @@ function settings(openCal) {
     <details><summary>다른 휴대폰으로 옮기기</summary><div><p>약통에 든 것을 글로 바꿔 드려요. 메신저의 「나와의 채팅」으로 보낸 뒤, 새 휴대폰에서 아래 칸에 붙여 넣으세요. 이 글에는 약 이름이 들어 있으니 다른 사람에게 보내지 마세요.</p><button type="button" class="btn line" id="exp"${S.meds.length ? '' : ' disabled'}>옮길 글 복사하기</button>
       <div class="field"><label for="im">옮겨 온 글</label><textarea id="im" placeholder="하루약통1:..."></textarea><p class="err" id="ime" role="alert"></p></div><button type="button" class="btn" id="imp">약통에 넣기</button></div></details>
     <details><summary>모두 지우기</summary><div><p>넣은 약과 먹은 기록이 모두 사라져요. 되돌릴 수 없어요.</p><button type="button" class="btn bad" id="wipe">모두 지우기</button></div></details>
-    <details><summary>이 사이트에 대하여</summary><div class="small"><p>하루약통은 약 먹은 것을 스스로 표시해 두는 도구예요. 진료나 복약지도를 대신하지 않아요. 먹는 방법은 약 봉투와 약사의 설명을 따르세요.</p><p>넣은 약과 기록은 이 휴대폰의 브라우저에만 있어요. 인터넷 기록을 지우거나 휴대폰을 바꾸면 사라져요. 약 이름은 휴대폰 안에서 찾고, 바코드를 찍으면 그 업체의 바코드 묶음만 이 사이트에서 받아요.</p><p id="src"></p><p>글꼴 주아(SIL OFL 1.1), 바코드 읽기 zxing-wasm(MIT).</p></div></details>`);
+    <details><summary>이 사이트에 대하여</summary><div class="small"><p>하루약통은 약 먹은 것을 스스로 표시해 두는 도구예요. 진료나 복약지도를 대신하지 않아요. 먹는 방법은 약 봉투와 약사의 설명을 따르세요.</p><p>넣은 약과 기록은 이 휴대폰의 브라우저에만 있어요. 인터넷 기록을 지우거나 휴대폰을 바꾸면 사라져요. 약 이름은 휴대폰 안에서 찾고, 바코드를 찍으면 그 업체의 바코드 묶음만 이 사이트에서 받아요.</p><p id="src"></p><p>글꼴 주아(SIL OFL 1.1), 바코드 읽기 zxing-wasm(MIT), 사진 속 글자 읽기 PP-OCRv5(PaddleOCR, Apache 2.0)와 onnxruntime-web(MIT).</p></div></details>`);
   names().then(a => { const s = $('#src', el); if (s) s.textContent = `약 이름과 바코드: ${a.source}. ${ymd(a.date)} 기준이라 그 뒤에 나온 약은 없을 수 있어요. 알약의 모양과 색, 쉬운 설명: 식품의약품안전처 의약품 낱알식별 정보와 의약품개요정보(e약은요), 공공데이터포털, ${ymd(a.mfds)}에 받음.`; }, () => 0);
   $$('[name=size]', el).forEach(x => x.onchange = () => { conf.size = +x.value; save(); render(); });
   $$('[data-tm]', el).forEach(x => x.onchange = () => { if (/^\d\d:\d\d$/.test(x.value)) { conf.times[x.dataset.tm] = x.value; save(); } });
@@ -441,7 +504,7 @@ const tm = s => `<div class="field tm"><label for="tm-${s}">${L.SLOT_NAME[s]}</l
 // ---- 누름 ----
 document.addEventListener('click', e => {
   const t = e.target, at = s => t.closest(s), go = at('[data-go]'), c = at('#today .cell'), d = at('[data-day]'), m = at('[data-med]');
-  if (go) return { pouch, look, scan: scanner, find: () => finder(), give: giver, paper, tell, month: () => month(), cal: () => settings(true), nocal: () => { conf.cal = 'no'; save(); renderToday(); toast('알림은 설정에서 언제든 켤 수 있어요.'); } }[go.dataset.go]();
+  if (go) return { photo, pouch, look, scan: scanner, find: () => finder(), give: giver, paper, tell, month: () => month(), cal: () => settings(true), nocal: () => { conf.cal = 'no'; save(); renderToday(); toast('알림은 설정에서 언제든 켤 수 있어요.'); } }[go.dataset.go]();
   if (d) { day = d.dataset.day; close(); renderToday(); scrollTo(0, 0); $('#today h1').tabIndex = -1; $('#today h1').focus({ preventScroll: true }); return; }
   if (m) return detail(m.dataset.med, m.dataset.in);
   if (c && at('.try')) return c.toggleAttribute('data-done');

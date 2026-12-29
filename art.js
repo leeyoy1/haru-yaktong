@@ -20,6 +20,7 @@ const I = {
   check: '<path d="M5 12.500l4.700 4.700L19.500 7.500"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>',
   box: '<rect x="3.500" y="6" width="17" height="12" rx="2.500"/><path d="M12 6v12M3.500 12h17"/>', shelf: '<rect x="4" y="3.500" width="16" height="17" rx="2"/><path d="M4 12h16M8 8.500v3.500M12 7v5M8 16.500v4M15.500 15.500v5"/>',
   send: '<path d="M20.500 3.500L10 14M20.500 3.500l-6.500 17-4-6.500-6.500-4z"/>', paper: '<path d="M6 3.500h8l4 4v13H6zM14 3.500v4h4M9 12h6M9 15.500h6"/>',
+  cam: '<path d="M4 8.500h3.500L9 6h6l1.500 2.500H20v10.500H4z"/><circle cx="12" cy="13.500" r="3.300"/>',
   cal: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>', bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4"/>', back: '<path d="M15 5l-7 7 7 7"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', go: '<path d="M9 5l7 7-7 7"/>', out: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', bulb: '<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0q-1 1-1 2H9q0-1-1-2z"/>',
 };

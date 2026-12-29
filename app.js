@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { art, icon, sign } from './art.js';
-import { signsOf, lineSigns } from './signs.js';
+import { signsOf, lineSigns, rxSigns, rxSigns1, rxWho } from './signs.js';
 import { indexOf, readBag, CLEAR } from './bag.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -193,7 +193,8 @@ async function freshen() {
   if (save()) { renderToday(); renderShelf(); }
 }
 // 약 이야기(생김새와 쉬운 설명)는 번호 끝 두 자리로 나눈 묶음에서 그때 받는다
-const story = async id => { const r = await fetch(`data/info/${id.slice(-2)}.json`); if (r.status === 404) return {}; if (!r.ok) throw 0; return (await r.json())[id] || {}; };
+const story = async id => { const r = await fetch(`data/info/${id.slice(-2)}.json`); if (r.status === 404) return {}; if (!r.ok) throw 0; const s = (await r.json())[id] || {}; if (s.r === undefined) return s;
+  const q = await fetch(`data/text/${s.r}.json`); if (!q.ok) throw 0; const { t, i } = await q.json(), a = i[id] || []; return { ...s, x: Object.fromEntries(['u', 'n', 'c', 'm', 'w', 'k'].map((k, n) => [k, t[a[n]] || ''])) }; };
 
 // 처방약은 거의 봉지에 담겨 오고 이름을 모르는 분이 많다. 그래서 봉지약을 맨 앞에 둔다
 function ways() { const w = (go, pic, t, s) => `<button type="button" data-go="${go}">${pic}<span><b>${t}</b><small>${s}</small></span>${icon('go')}</button>`; return `<div class="ways">${w('photo', `<span class="find">${icon('cam')}</span>`, '약봉투나 처방전 찍기', '여러 약을 한 번에 넣어요')}${w('pouch', art('sachet', 5), '약국에서 받은 봉지약', '약 이름을 몰라도 돼요')}${w('scan', art('pack', 3), '상자에 든 약', '바코드를 찍으면 이름이 들어가요')}${w('find', `<span class="find">${icon('find')}</span>`, '이름을 아는 약', '몇 글자만 적으면 찾아 드려요')}</div>`; }
@@ -448,14 +449,26 @@ function paper() {
 }
 
 // 주의 그림 모음. 글에 나온 것만 골라 붙이니, 그림이 없다고 괜찮다는 뜻은 아니다
-function signBox(e) {
-  const g = signsOf(e), ul = (h, a, c) => a.length ? `<div><h4>${h}</h4><ul class="${c}">${a.map(x => `<li>${sign(x.k, x.lv)}<span>${c === 'big' ? esc(x.t).replaceAll(', ', '<br>') : esc(x.t)}</span></li>`).join('')}</ul></div>` : '';
+function signBox(g, rx) {
+  const ul = (h, a, c) => a.length ? `<div><h4>${h}</h4><ul class="${c}">${a.map(x => `<li>${sign(x.k, x.lv)}<span>${c === 'big' ? esc(x.t).replaceAll(', ', '<br>') : esc(x.t)}</span></li>`).join('')}</ul></div>` : '';
   const mix = g.mix.length ? `<div class="mix"><h4>같이 먹으면 안 되는 약</h4>${g.mix.map(s => `<p>${esc(s)}</p>`).join('')}</div>` : '';
-  const body = ul('하지 마세요', g.dont, 'big') + mix + ul('이런 분은 쓰면 안 돼요', g.never, 'row2') + ul('쓰기 전에 의사나 약사에게 물어보세요', g.ask, 'row2') + ul('이렇게 두세요', g.keep, 'row2');
+  const body = ul('하지 마세요', g.dont, 'big') + mix + ul(rx ? '해당되면 의사에게 꼭 말하세요' : '이런 분은 쓰면 안 돼요', g.never, 'row2') + (rx && g.never.length ? '<p class="alert soft">쓰지 말라고 적힌 경우예요. 의사가 알고 처방했을 수도 있으니, <b>쓰던 약을 혼자 끊지 말고</b> 먼저 물어보세요.</p>' : '') + (g.cut ? '<p class="small">이 약이 고치는 병이 있어도, 상태에 따라 쓰면 안 될 때가 있어요. 아래 「의사에게 꼭 말해야 하는 분」을 읽어 주세요.</p>' : '') + ul(rx ? '이럴 때는 조심해서 써야 해요' : '쓰기 전에 의사나 약사에게 물어보세요', g.ask, 'row2') + ul('이렇게 두세요', g.keep, 'row2');
   return body ? `<section class="signs" aria-label="한눈에 보는 주의">${body}<p class="muted small">식약처 글에 나온 것만 골라 그림으로 붙였어요. 그림에 없는 주의도 있으니 아래 글을 꼭 읽어 주세요.</p></section>` : '';
 }
 // 글 한 줄 앞에 그 줄의 그림을 붙인다. 한 줄에 여럿이면 앞의 넷까지
 const lined = (t, f) => t.split('\n').filter(Boolean).map(l => { const a = lineSigns(l, f), one = a.filter((x, i) => a.findIndex(y => y.k === x.k && y.lv === x.lv) === i).slice(0, 4); return `<div class="ln"><span class="ic">${one.map(x => sign(x.k, x.lv)).join('') || '<i class="dot"></i>'}</span><p>${esc(l)}</p></div>`; }).join('');
+// 허가 글의 한 줄. pick은 그 줄의 그림을 고르는 셈
+const rxLined = (t, pick) => t.split('\n').filter(Boolean).map(l => `<div class="ln"><span class="ic">${pick(l).filter((x, i, a) => a.findIndex(y => y.k === x.k) === i).slice(0, 4).map(x => sign(x.k, x.lv)).join('') || '<i class="dot"></i>'}</span><p>${esc(l)}</p></div>`).join('');
+// 쉬운 설명이 없는 약: 의사와 약사가 보는 허가 글과 DUR. 그림을 먼저, 글은 접어서
+function rxStory(x, d, m) {
+  const g = rxSigns({ ...x, d }), more = (h, b) => b ? `<details><summary>${h}</summary><div><div>${b}</div></div></details>` : '', eat = !['tube', 'patch', 'drop', 'pack'].includes(m.shape);
+  const why = !x.u ? '' : x.u.length > 140 ? more(EASY[0], `<p>${esc(x.u)}</p>`) : `<div><h3>${EASY[0]}</h3><p>${esc(x.u)}</p></div>`;
+  const mix = [x.m && rxLined(x.m, () => [{ k: 'meds', lv: 'no' }]), d?.x && `<p>${esc(d.x.join(', '))}</p>`].filter(Boolean).join('');
+  const none = g.dont.length + g.never.length + g.ask.length ? '' : '<p class="alert soft">이 약의 글에서는 주의 그림으로 붙일 말을 찾지 못했어요. <b>조심할 것이 없다는 뜻이 아니에요.</b> 아래에서 식약처의 전체 설명서를 보거나 약국에 물어보세요.</p>';
+  return none + signBox(g, 1) + `<div><h3>어떻게 ${eat ? '먹어요' : '써요'}?</h3><p>약 봉투에 적힌 대로 ${eat ? '드세요' : '쓰세요'}. 같은 약도 사람과 병에 따라 ${eat ? '먹는' : '쓰는'} 양이 달라요.</p></div>` + why
+    + more('의사에게 꼭 말해야 하는 분', x.n && rxLined(x.n, l => [...rxWho(l, 'no'), ...rxSigns1(l)])) + more('조심해서 써야 하는 분', x.c && rxLined(x.c, l => [...rxWho(l, 'ask'), ...rxSigns1(l)])) + more('같이 쓰면 안 되는 약 성분', mix) + more('생활에서 조심할 것', x.w && rxLined(x.w, rxSigns1)) + more(EASY[6], x.k && rxLined(x.k, l => lineSigns(l, 6)))
+    + '<p class="muted small">식약처 허가 글과 DUR(의약품안전사용서비스) 분류예요. 의사와 약사가 보는 글이라 어려워요. 약국에 이 화면을 보여 주고 물어보세요.</p>';
+}
 // 식약처가 쓴 글을 고치지 않고 그대로 보여 준다
 const EASY = ['어디에 쓰는 약이에요?', '어떻게 먹어요?', '먹기 전에 꼭 알아 두세요', '조심할 점', '같이 먹을 때 조심할 약과 음식', '이런 증상이 생길 수 있어요', '어떻게 두어요?'];
 async function tellStory(m, box) {
@@ -464,8 +477,8 @@ async function tellStory(m, box) {
   if (!box.isConnected) return;
   const [shape, c1, c2, len, front, back] = s.p || [], word = { 원형: '둥근 모양', 타원형: '타원 모양', 장방형: '길쭉한 모양' }[shape] || (shape && shape !== '기타' ? shape.replace(/형$/, '') + ' 모양' : '');
   const seen = s.p ? `<div><h3>생김새</h3><p>${esc([[c1, c2].filter(Boolean).join('과 '), word, len && `긴 쪽 ${len}mm`].filter(Boolean).join(', '))}${front || back ? `\n새겨진 글자: ${esc([front && '앞 ' + front, back && '뒤 ' + back].filter(Boolean).join(', '))}` : ''}</p></div>` : '';
-  const parts = s.e ? signBox(s.e) + s.e.map((t, i) => t ? (i === 0 ? `<div><h3>${EASY[0]}</h3><p>${esc(t)}</p></div>` : `<details><summary>${EASY[i]}</summary><div><div>${i === 1 ? `<p>${esc(t)}</p>` : lined(t, i)}</div></div></details>`) : '').join('') + '<p class="muted small">식약처 e약은요의 글이에요. 약 봉투에 적힌 것과 다르면 봉투를 따르세요.</p>'
-    : `<p class="muted small">이 약은 쉬운 설명과 주의 그림이 없어요.${m.rx === 1 ? ' 처방받아 먹는 약은 대부분 그래요.' : ''} <b>조심할 것이 없다는 뜻이 아니에요.</b> 아래에서 식약처의 전체 설명서를 볼 수 있어요.</p>`;
+  const parts = s.x || s.d ? rxStory(s.x || {}, s.d, m) : s.e ? signBox(signsOf(s.e)) + s.e.map((t, i) => t ? (i === 0 ? `<div><h3>${EASY[0]}</h3><p>${esc(t)}</p></div>` : `<details><summary>${EASY[i]}</summary><div><div>${i === 1 ? `<p>${esc(t)}</p>` : lined(t, i)}</div></div></details>`) : '').join('') + '<p class="muted small">식약처 e약은요의 글이에요. 약 봉투에 적힌 것과 다르면 봉투를 따르세요.</p>'
+    : `<p class="muted small">이 약은 쉬운 설명과 주의 그림이 없어요. <b>조심할 것이 없다는 뜻이 아니에요.</b> 아래에서 식약처의 전체 설명서를 볼 수 있어요.</p>`;
   box.innerHTML = parts + seen + (m.maker ? `<div><h3>만든 곳</h3><p>${esc(m.maker)}${m.rx < 2 ? `, ${m.rx ? '전문의약품' : '일반의약품'}` : ''}</p></div>` : '');
 }
 
@@ -483,7 +496,7 @@ function settings(openCal) {
       <div class="field"><label for="im">옮겨 온 글</label><textarea id="im" placeholder="하루약통1:..."></textarea><p class="err" id="ime" role="alert"></p></div><button type="button" class="btn" id="imp">약통에 넣기</button></div></details>
     <details><summary>모두 지우기</summary><div><p>넣은 약과 먹은 기록이 모두 사라져요. 되돌릴 수 없어요.</p><button type="button" class="btn bad" id="wipe">모두 지우기</button></div></details>
     <details><summary>이 사이트에 대하여</summary><div class="small"><p>하루약통은 약 먹은 것을 스스로 표시해 두는 도구예요. 진료나 복약지도를 대신하지 않아요. 먹는 방법은 약 봉투와 약사의 설명을 따르세요.</p><p>넣은 약과 기록은 이 휴대폰의 브라우저에만 있어요. 인터넷 기록을 지우거나 휴대폰을 바꾸면 사라져요. 약 이름은 휴대폰 안에서 찾고, 바코드를 찍으면 그 업체의 바코드 묶음만 이 사이트에서 받아요.</p><p id="src"></p><p>글꼴 주아(SIL OFL 1.1), 바코드 읽기 zxing-wasm(MIT), 사진 속 글자 읽기 PP-OCRv5(PaddleOCR, Apache 2.0), Qota-OCR(atonlee, Apache 2.0, AI-Hub 자료로 학습), onnxruntime-web(MIT).</p></div></details>`);
-  names().then(a => { const s = $('#src', el); if (s) s.textContent = `약 이름과 바코드: ${a.source}. ${ymd(a.date)} 기준이라 그 뒤에 나온 약은 없을 수 있어요. 알약의 모양과 색, 쉬운 설명: 식품의약품안전처 의약품 낱알식별 정보와 의약품개요정보(e약은요), 공공데이터포털, ${ymd(a.mfds)}에 받음.`; }, () => 0);
+  names().then(a => { const s = $('#src', el); if (s) s.textContent = `약 이름과 바코드: ${a.source}. ${ymd(a.date)} 기준이라 그 뒤에 나온 약은 없을 수 있어요. 알약의 모양과 색, 쉬운 설명: 식품의약품안전처 의약품 낱알식별 정보와 의약품개요정보(e약은요), 처방약의 주의와 설명: 의약품 제품 허가정보와 의약품안전사용서비스(DUR) 품목정보, 공공데이터포털, ${ymd(a.mfds)}에 받음.`; }, () => 0);
   $$('[name=size]', el).forEach(x => x.onchange = () => { conf.size = +x.value; save(); render(); });
   $$('[data-tm]', el).forEach(x => x.onchange = () => { if (/^\d\d:\d\d$/.test(x.value)) { conf.times[x.dataset.tm] = x.value; save(); } });
   $('#cal', el).onclick = async () => {

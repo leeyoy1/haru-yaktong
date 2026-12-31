@@ -238,7 +238,8 @@ function finder({ exp = '', msg = '', look = false } = {}) {
     if (my !== turn) return;
     found = L.search(all.list, v);
     $('#fs', el).textContent = (found.length ? found.length >= 40 ? '많이 나왔어요. 이름을 더 적으면 줄어요.' : `${found.length}개를 찾았어요.${new Set(found.map(x => L.splitName(x[1]).title)).size < found.length ? ' 숫자(mg)까지 약 봉투와 같은 것을 누르세요.' : ''}` : '찾지 못했어요. 띄어쓰기 없이 앞 글자만 적어 보세요.') ;
-    $('#fr', el).innerHTML = found.map((it, i) => `<li><button type="button" data-i="${i}">${pic(lookFrom(it))}<span>${nameHtml({ name: it[1] })}${it[7] ? `<small class="what">${esc(it[7])}</small>` : ''}${it.length > 5 ? `<small>${esc(seenText(lookFrom(it)))}</small>` : ''}<small>${esc(it[2])}</small></span></button></li>`).join('');
+    $('#fr', el).innerHTML = found.map((it, i) => `<li><button type="button" data-i="${i}">${spot(it)}<span>${nameHtml({ name: it[1] })}${it[7] ? `<small class="what">${esc(it[7])}</small>` : ''}${it.length > 5 ? `<small>${esc(seenText(lookFrom(it)))}</small>` : ''}<small>${esc(it[2])}</small></span></button></li>`).join('');
+    photos($('#fr', el), found);
   };
   $('#fr', el).onclick = e => { const b = e.target.closest('[data-i]'); if (b) look ? peek(found[+b.dataset.i]) : form(fresh(found[+b.dataset.i], exp)); };
   q.focus();
@@ -315,7 +316,7 @@ function review({ drugs, lost, clear }, cut) {
   const el = sheet('사진과 같은지 봐 주세요', `<form id="bf" class="db" novalidate>${blur ? `<div class="alert soft stack"><p><b>글자가 흐려요.</b> 다시 찍으면 더 잘 읽혀요. 빠진 약이 있을 수 있어요.</p>${again}</div>` : ''}
     <p>약 <b>${drugs.length}가지</b>를 찾았어요. 봉투에 적힌 가짓수와 같은지 세어 보고, 이름과 <b>숫자(mg)</b>가 사진과 같은지 하나씩 봐 주세요.</p>
     <ul class="bag">${drugs.map((d, i) => `<li data-i="${i}"${d.sure ? '' : ' data-ask data-off'}><div class="shots">${d.spans.map((s, k) => `<img class="shot" src="${cut(s)}" alt="${k ? '사진에서 이름 옆에 적힌 것' : `사진에서 읽은 글자: ${esc(d.line.t)}`}">`).join('')}</div>
-      ${d.sure ? `<label class="chk"><input type="checkbox" name="on${i}" checked>${pic(lookFrom(d.cand[0]))}<span>${label(d.cand[0])}</span></label>` : `<fieldset class="field"><legend>글자가 또렷하지 않아요. 사진과 같은 약을 골라 주세요.</legend>${d.cand.map((c, j) => `<label class="opt"><input type="radio" name="on${i}" value="${j}">${pic(lookFrom(c))}<span>${label(c)}</span></label>`).join('')}<label class="opt"><input type="radio" name="on${i}" value="no"><span>이 가운데 없어요</span></label></fieldset>`}
+      ${d.sure ? `<label class="chk"><input type="checkbox" name="on${i}" checked>${spot(d.cand[0])}<span>${label(d.cand[0])}</span></label>` : `<fieldset class="field"><legend>글자가 또렷하지 않아요. 사진과 같은 약을 골라 주세요.</legend>${d.cand.map((c, j) => `<label class="opt"><input type="radio" name="on${i}" value="${j}">${spot(c)}<span>${label(c)}</span></label>`).join('')}<label class="opt"><input type="radio" name="on${i}" value="no"><span>이 가운데 없어요</span></label></fieldset>`}
       ${d.cand.some(have) ? '<p class="alert soft">이미 넣어 둔 약이에요. 넣으면 이 내용으로 바뀌어요.</p>' : ''}
       <div class="how2 stack"><fieldset class="field"><legend>언제 먹어요?${d.times === 1 && !d.slots.length ? ' (하루 한 번)' : ''}</legend><div class="pick">${L.SLOTS.map(s => `<label data-slot="${s}"><input type="checkbox" name="s${i}" value="${s}"${d.slots.includes(s) ? ' checked' : ''}><span>${L.SLOT_NAME[s]}</span></label>`).join('')}</div></fieldset>
       <div class="two2"><label>한 번에<input type="text" name="q${i}" maxlength="20" placeholder="예: 1알" value="${esc(d.qty)}"></label><label>오늘부터 며칠<input type="number" name="d${i}" min="1" max="365" inputmode="numeric" placeholder="계속" value="${d.days || ''}"></label></div></div></li>`).join('')}</ul>
@@ -336,7 +337,7 @@ function review({ drugs, lost, clear }, cut) {
     S.meds = [...old.map(m => ch.has(m.id) ? L.revise(m, { ...ch.get(m.id), start: m.start }, now) : m), ...add]; if (!save()) { S.meds = old; return; }
     navigator.storage?.persist?.().catch(() => 0); close(); day = now; if (location.hash !== '#today') location.hash = '#today'; render(); scrollTo(0, 0); toast(`약 ${got.length}가지를 넣었어요.`, '되돌리기', () => { S.meds = old; save(); render(); });
   };
-  show();
+  show(); photos(f, drugs.flatMap(d => d.cand));
 }
 
 // ---- 약 적기 ----
@@ -495,7 +496,14 @@ const pack = k => { if (!packs.has(k)) packs.set(k, fetch(`data/photo/${k}.bin`)
 async function shot(id) { if (shots.has(id)) return shots.get(id); const p = await pack(id.slice(-3)), x = p?.h[id]; if (!x) return null; const two = [0, 2].map(i => URL.createObjectURL(new Blob([new Uint8Array(p.b, p.at + x[i], x[i + 1])], { type: 'image/webp' }))); try { await Promise.all(two.map(u => { const im = new Image(); im.src = u; return im.decode(); })); shots.set(id, two); return two; } catch { two.forEach(URL.revokeObjectURL); return null; } }
 // 목록의 그림 자리(data-ph)를 사진으로 바꾼다. 글자가 있는 면을 고른다. 사진이 없거나 못 받으면 그림을 그대로 둔다
 function crop(el, two, m) { const [f, b] = String(m.mark || '').split('\t'), has = t => /[^|╋\s]/.test((t || '').replace(/마크/g, '')), im = new Image(); im.className = 'ph'; im.alt = '알약 사진'; im.src = two[has(f) || !has(b) ? 0 : 1]; el.replaceChildren(im); }
-function photos(root) { for (const el of $$('[data-ph]', root)) { const m = S.meds.find(x => x.id === el.dataset.ph); if (!m?.item || m.look === 1) continue; /* 그림을 직접 고른 약은 고른 대로 */ const o = shots.get(m.item); if (o) crop(el, o, m); else shot(m.item).then(o => { if (o && el.isConnected) crop(el, o, m); }); } }
+// its: 아직 넣지 않은 약의 목록(찾기, 약봉투). 길 수 있어, 글자를 다 적을 틈(.4초)을 두고 화면에 보이는 것만 받는다
+function photos(root, its) {
+  const get = el => { const m = its ? fresh(its.find(x => x[0] === el.dataset.ph)) : S.meds.find(x => x.id === el.dataset.ph); if (!m?.item || m.look === 1) return; /* 그림을 직접 고른 약은 고른 대로 */ const o = shots.get(m.item); if (o) crop(el, o, m); else return () => shot(m.item).then(o => { if (o) crop(el, o, m); }); };
+  const all = $$('[data-ph]', root).map(el => [el, get(el)]).filter(x => x[1]); if (!its) return all.forEach(x => x[1]());
+  const todo = new Map(all), eye = new IntersectionObserver(a => { for (const x of a) if (x.isIntersecting) { eye.unobserve(x.target); todo.get(x.target)(); } }, { root: dlg, rootMargin: '150px' });
+  setTimeout(() => todo.forEach((_, el) => eye.observe(el)), 400);
+}
+const spot = it => `<span class="pc" data-ph="${it[0]}">${pic(lookFrom(it))}</span>`;
 // 앞뒤 그림이 들어설 자리. 자료가 있는 약이면 미리 비워 두어, 뒤늦게 들어오며 단추를 밀어내지 않게 한다
 const looksAt = m => m.item ? `<section class="looks" id="looks" aria-label="이렇게 생겼어요"${m.look === 2 ? ' data-wait' : ''}></section>` : '';
 function showLooks(root, p, m) {

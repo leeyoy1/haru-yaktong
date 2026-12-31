@@ -9,6 +9,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   // vendor/는 판마다 폴더가 달라 바뀌지 않는다. 글자 읽는 도구가 커서, 한 번 받으면 다시 받지 않는다
   if (u.pathname.includes('/vendor/')) { e.respondWith(caches.open(BOX).then(async b => await b.match(e.request) || fetch(e.request).then(r => { if (r.ok) e.waitUntil(b.put(e.request, r.clone())); return r; }))); return; }
+  // 알약 사진 묶음은 늦게 쓴 60개(8MB쯤)만 남긴다. 약을 많이 찾아 봐도 휴대폰이 차지 않게
   // GitHub Pages는 10분 동안 다시 묻지 말라고 한다(max-age=600). 그대로 두면 새 판을 올려도 예전 화면이 나온다. 바뀌었는지 늘 물어보고, 그대로면 받아 둔 것을 쓴다
-  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(BOX).then(b => b.put(e.request, c))); } return ask(r); }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r ? ask(r) : (e.request.mode === 'navigate' ? caches.match('./') : null) || Response.error())));
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(BOX).then(async b => { await b.put(e.request, c); if (u.pathname.includes('/data/photo/')) for (const q of (await b.keys()).filter(q => q.url.includes('/data/photo/')).slice(0, -60)) await b.delete(q); })); } return ask(r); }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r ? ask(r) : (e.request.mode === 'navigate' ? caches.match('./') : null) || Response.error())));
 });

@@ -98,6 +98,7 @@ footer.src { padding: 1.6rem 1.2rem 1rem; text-align: center; color: var(--ink-2
 /* 알약 사진. 바탕을 지운 것이라, 하얀 약도 보이게 옅은 테와 그림자를 준다 */
 .ph { display: block; width: auto; height: auto; filter: drop-shadow(0 0 .5px oklch(45% .03 225 / .75)) drop-shadow(0 .12rem .12rem oklch(40% .03 225 / .38)); } .pill .ph { max-width: 100%; max-height: 3.3rem; } .item .ph { max-width: min(6.6rem, 100%); max-height: 3.9rem; margin-bottom: .32rem; transition: transform .16s var(--out); } .item:hover .ph { transform: translateY(-3px); }
 .who .pc { flex: none; display: grid; place-items: center; width: 4.6rem; height: 4.6rem; } .who .ph { max-width: 100%; max-height: 3.6rem; }
+.found .pc, .opt .pc, .chk .pc { flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.1rem; } .found .ph, .opt .ph, .chk .ph { max-width: 100%; max-height: 100%; }
 .looks .sides { align-items: end; } .looks .ph { max-width: min(8.5rem, 100%); max-height: 6rem; margin: .4rem 0 .3rem; }
 
 /* 약봉투 찍기 */

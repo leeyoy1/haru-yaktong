@@ -347,7 +347,7 @@ function form(m, edit = false, bag = false) {
   const same = !edit && !bag && S.meds.find(x => x.item ? x.item === m.item : x.name === m.name), home = edit && !m.slots.length, r = m.rep, n = L.splitName(m.name), own = !m.item, solid = !own && PILLS.includes(m.shape);
   const qty = `<div class="field"><label for="fq">한 번에 얼마나 먹어요?</label>${solid ? `<div class="pick w">${[...QTY.map(t => [t, t]), ['x', '직접 적기']].map(([v, t]) => `<label><input type="radio" name="qn" value="${v}"${v === (QTY.includes(m.qty) ? m.qty : m.qty ? 'x' : '') ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : ''}<input type="text" id="fq" name="qty" maxlength="20" placeholder="예: ${solid ? '1알 반' : '5mL'}" value="${esc(m.qty)}"></div>`;
   const el = sheet(edit ? '약 고치기' : bag ? '약국에서 받은 봉지약' : '어떻게 먹는 약이에요?', `<form id="f" class="db" novalidate>
-    <div class="who"><span id="fa">${pic(m)}</span><div>${own ? '<p>봉지 하나에 여러 약이 들었어도 하나로 넣으면 돼요.</p>' : `<h3>${esc(n.title)} ${esc(n.dose)}</h3><p class="muted small">${esc([m.kind, n.sub, m.maker].filter(Boolean).join(', '))}</p>`}</div></div>
+    <div class="who"><span id="fa" class="pc">${pic(m)}</span><div>${own ? '<p>봉지 하나에 여러 약이 들었어도 하나로 넣으면 돼요.</p>' : `<h3>${esc(n.title)} ${esc(n.dose)}</h3><p class="muted small">${esc([m.kind, n.sub, m.maker].filter(Boolean).join(', '))}</p>`}</div></div>
     ${same ? '<div class="alert stack"><p><b>이미 넣어 둔 약이에요.</b> 하나 더 넣으면 두 번 먹을 수 있어요.</p><button type="button" class="btn line" id="fixit">넣어 둔 약 고치기</button></div>' : ''}
     ${own ? `<div class="field" id="fw"><label for="fnm">무슨 약이에요?</label>${bag ? `<div class="pick w">${NAMES.map(t => `<label><input type="radio" name="pn" value="${t}"><span>${t}</span></label>`).join('')}</div>` : ''}<input type="text" id="fnm" name="nm" maxlength="40" placeholder="예: 정형외과 약" value="${bag ? '' : esc(m.name)}"></div>` : ''}
     <fieldset class="field" id="fs1"><legend>언제 먹어요?</legend><div class="pick">${L.SLOTS.map(s => `<label data-slot="${s}"><input type="checkbox" name="slot" value="${s}"${m.slots.includes(s) ? ' checked' : ''}><span>${L.SLOT_NAME[s]}</span></label>`).join('')}</div>
@@ -363,13 +363,13 @@ function form(m, edit = false, bag = false) {
         <label data-r="month">매달 며칠인지 숫자로 <input type="number" name="md" min="1" max="31" inputmode="numeric" value="${r.k === 'month' ? r.d : +now.slice(8)}"></label></fieldset>
       <div class="field" data-time><label for="fst">먹기 시작한 날</label><input type="date" id="fst" name="start" value="${m.start}"></div>
       <div id="fx2"><div class="field" id="fx"><label for="fe">유효기간</label><input type="date" id="fe" name="exp" value="${m.exp}">${!edit && m.exp ? '<p class="muted small">바코드에서 읽었어요. 상자에 적힌 날짜와 같은지 봐 주세요.</p>' : '<p class="muted small">상자나 병에 적혀 있어요. 몰라도 돼요.</p>'}</div></div>
-      <details><summary>그림을 내 약과 비슷하게</summary><div><p class="muted small">${m.look === 2 ? '식약처 자료에 적힌 모양과 색이에요. 실제 약과 조금 다를 수 있어요.' : '그림은 실제 약 모양이 아니에요. 비슷하게 바꿔 두면 알아보기 쉬워요.'}</p>
+      <details><summary>그림을 내 약과 비슷하게</summary><div><p class="muted small">${m.look === 2 ? '식약처 자료에 적힌 모양과 색이에요. 실제 약과 조금 다를 수 있어요. 다른 것을 고르면 사진 대신 고른 그림이 나와요.' : '그림은 실제 약 모양이 아니에요. 비슷하게 바꿔 두면 알아보기 쉬워요.'}</p>
       <fieldset class="field"><legend>모양</legend><div class="pick art9">${L.SHAPES.map(s => `<label><input type="radio" name="shape" value="${s}" aria-label="${SHAPE_NAME[s]}"${m.shape === s ? ' checked' : ''}><span>${art(s, m.color, m.color2)}</span></label>`).join('')}</div></fieldset>
       <fieldset class="field"><legend>색</legend><div class="pick art9">${L.COLOR_NAME.map((c, i) => `<label><input type="radio" name="color" value="${i}" aria-label="${c}"${m.color === i ? ' checked' : ''}><span>${art('round', i)}</span></label>`).join('')}</div></fieldset></div></details></div></details>
     <div class="save"><p class="err" role="alert"></p><button class="btn">저장하기</button></div></form>`);
   if (same) $('#fixit', el).onclick = () => form(same, true);
   const until = () => { const l = f.len.value; return l === 'x' ? f.end.value : +l ? L.addDays(f.start.value > now ? f.start.value : now, l - 1) : ''; };
-  const f = $('#f', el), look = () => { const l = { shape: f.shape.value, color: +f.color.value }; return l.shape === m.shape && l.color === m.color ? { ...l, color2: m.color2, look: m.look || 1 } : { ...l, color2: l.color === m.color ? m.color2 : -1, look: 1 }; }, show = () => { const k = f.rep.value; $$('[data-r]', f).forEach(x => x.hidden = x.dataset.r !== k); $$('[data-time]', f).forEach(x => x.hidden = f.home.checked); f.end.hidden = f.len.value !== 'x'; if (solid) f.qty.hidden = f.qn.value !== 'x'; const e = until(); $('#ftil', f).textContent = e && f.len.value !== 'x' ? `${mdw(e)}까지 먹어요.` : ''; $(f.home.checked || f.exp.value ? '#fx1' : '#fx2', f).append($('#fx', f)); $('#fa', f).innerHTML = pic(look()); };
+  const f = $('#f', el), look = () => { const l = { shape: f.shape.value, color: +f.color.value }; return l.shape === m.shape && l.color === m.color ? { ...l, color2: m.color2, look: m.look || 1 } : { ...l, color2: l.color === m.color ? m.color2 : -1, look: 1 }; }, show = () => { const k = f.rep.value; $$('[data-r]', f).forEach(x => x.hidden = x.dataset.r !== k); $$('[data-time]', f).forEach(x => x.hidden = f.home.checked); f.end.hidden = f.len.value !== 'x'; if (solid) f.qty.hidden = f.qn.value !== 'x'; const e = until(); $('#ftil', f).textContent = e && f.len.value !== 'x' ? `${mdw(e)}까지 먹어요.` : ''; $(f.home.checked || f.exp.value ? '#fx1' : '#fx2', f).append($('#fx', f)); const at = $('#fa', f), l = look(), o = shots.get(m.item); at.innerHTML = pic(l); if (m.item && l.look !== 1) o ? crop(at, o, m) : shot(m.item).then(o => { if (o && look().look !== 1) crop(at, o, m); }); };
   f.onchange = e => {
     const t = e.target; $('.err', f).textContent = '';
     if (t.name === 'home' && t.checked) f.slot.forEach(x => x.checked = false); if (t.name === 'slot' && t.checked) f.home.checked = false;
@@ -418,14 +418,15 @@ function detail(id, slot) {
 }
 
 // ---- 가족에게 보내기 ----
-const rows = (ms, more) => `<ul class="found flat">${ms.map(m => `<li>${pic(m)}<span>${nameHtml(m)}<small>${esc(whenText(m))}${m.qty ? `, 한 번에 ${esc(m.qty)}` : ''}</small>${more?.(m) || ''}</span></li>`).join('')}</ul>`;
+const rows = (ms, more) => `<ul class="found flat">${ms.map(m => `<li>${mine(m)}<span>${nameHtml(m)}<small>${esc(whenText(m))}${m.qty ? `, 한 번에 ${esc(m.qty)}` : ''}</small>${more?.(m) || ''}</span></li>`).join('')}</ul>`;
 function giver() {
   const ms = S.meds.filter(m => !ended(m)), can = !!navigator.share;
   const el = sheet('가족에게 약통 보내기', `<p>고른 약과 먹는 때를 링크에 담아 보내요. 받은 분이 링크를 누르면 약통이 채워져요. 먹은 기록은 담지 않아요.</p>
-    <fieldset class="field"><legend>보낼 약</legend>${ms.map(m => `<label class="chk"><input type="checkbox" name="g" value="${m.id}" checked>${pic(m)}<span>${nameHtml(m)}<small>${esc(whenText(m))}</small></span></label>`).join('') || '<p class="muted">보낼 약이 없어요.</p>'}</fieldset>
+    <fieldset class="field"><legend>보낼 약</legend>${ms.map(m => `<label class="chk"><input type="checkbox" name="g" value="${m.id}" checked>${mine(m)}<span>${nameHtml(m)}<small>${esc(whenText(m))}</small></span></label>`).join('') || '<p class="muted">보낼 약이 없어요.</p>'}</fieldset>
     <p class="alert soft">링크를 가진 사람은 누구나 이 약 목록을 볼 수 있어요. 받을 분에게만 보내세요.</p><p class="err" role="alert"></p>
     <div class="stack">${can ? `<button type="button" class="btn" id="gs">${icon('send')}링크 보내기</button>` : ''}<button type="button" class="btn${can ? ' line' : ''}" id="gc">링크 복사하기</button></div>
     <div class="stack" id="gd" hidden><p>부모님 약을 대신 넣은 것이라면, 내 약통에서는 지워 두세요.</p><button type="button" class="btn line">보낸 약을 내 약통에서 지우기</button></div>`);
+  photos(el);
   const pick = () => { const id = $$('[name=g]:checked', el).map(x => x.value), a = ms.filter(m => id.includes(m.id)); $('.err', el).textContent = a.length ? '' : '보낼 약을 하나는 골라 주세요.'; return a; };
   const link = a => location.origin + location.pathname + '#give=' + L.packGift(a);
   let sent = []; const done = a => { sent = a; $('#gd', el).hidden = false; $('#gd', el).scrollIntoView({ block: 'nearest' }); };
@@ -448,6 +449,7 @@ async function gift() {
     ${rows(plan.map(p => p.m), m => { const p = of.get(m); return p.k === 'same' ? '<span class="tag">이미 있어요</span>' : p.k === 'change' ? `<span class="tag" data-k="soon">바뀌어요. 지금은 ${esc(whenText(p.old))}${p.old.qty ? `, 한 번에 ${esc(p.old.qty)}` : ''}</span>` : ''; })}
     ${g.miss ? `<p class="alert soft">읽지 못한 약이 ${g.miss}개 있어요. 보낸 분께 물어보세요.</p>` : ''}<p class="err" role="alert"></p>
     <div class="stack">${todo.length ? `<button type="button" class="btn${inApp ? ' line' : ''}" id="ok">내 약통에 넣기</button>` : '<p>이미 모두 들어 있는 약이에요.</p>'}<button type="button" class="btn line" data-x>넣지 않기</button></div>`;
+  photos(el, null, plan.map(p => p.m));
   const ok = $('#ok', el); if (ok) ok.onclick = () => {
     const old = S.meds, ch = new Map(todo.filter(p => p.old).map(p => [p.old.id, p.m])), add = todo.filter(p => !p.old).map(p => p.m);
     if (old.length + add.length > 200) { $('.err', el).textContent = '약이 200개를 넘어요. 다 먹은 약을 빼 주세요.'; return; }
@@ -497,12 +499,14 @@ async function shot(id) { if (shots.has(id)) return shots.get(id); const p = awa
 // 목록의 그림 자리(data-ph)를 사진으로 바꾼다. 글자가 있는 면을 고른다. 사진이 없거나 못 받으면 그림을 그대로 둔다
 function crop(el, two, m) { const [f, b] = String(m.mark || '').split('\t'), has = t => /[^|╋\s]/.test((t || '').replace(/마크/g, '')), im = new Image(); im.className = 'ph'; im.alt = '알약 사진'; im.src = two[has(f) || !has(b) ? 0 : 1]; el.replaceChildren(im); }
 // its: 아직 넣지 않은 약의 목록(찾기, 약봉투). 길 수 있어, 글자를 다 적을 틈(.4초)을 두고 화면에 보이는 것만 받는다
-function photos(root, its) {
-  const get = el => { const m = its ? fresh(its.find(x => x[0] === el.dataset.ph)) : S.meds.find(x => x.id === el.dataset.ph); if (!m?.item || m.look === 1) return; /* 그림을 직접 고른 약은 고른 대로 */ const o = shots.get(m.item); if (o) crop(el, o, m); else return () => shot(m.item).then(o => { if (o) crop(el, o, m); }); };
+// ms: 약통 말고 다른 데서 온 약(링크로 받은 것)
+function photos(root, its, ms = S.meds) {
+  const get = el => { const m = its ? fresh(its.find(x => x[0] === el.dataset.ph)) : ms.find(x => x.id === el.dataset.ph); if (!m?.item || m.look === 1) return; /* 그림을 직접 고른 약은 고른 대로 */ const o = shots.get(m.item); if (o) crop(el, o, m); else return () => shot(m.item).then(o => { if (o) crop(el, o, m); }); };
   const all = $$('[data-ph]', root).map(el => [el, get(el)]).filter(x => x[1]); if (!its) return all.forEach(x => x[1]());
   const todo = new Map(all), eye = new IntersectionObserver(a => { for (const x of a) if (x.isIntersecting) { eye.unobserve(x.target); todo.get(x.target)(); } }, { root: dlg, rootMargin: '150px' });
   setTimeout(() => todo.forEach((_, el) => eye.observe(el)), 400);
 }
+const mine = m => `<span class="pc" data-ph="${m.id}">${pic(m)}</span>`;
 const spot = it => `<span class="pc" data-ph="${it[0]}">${pic(lookFrom(it))}</span>`;
 // 앞뒤 그림이 들어설 자리. 자료가 있는 약이면 미리 비워 두어, 뒤늦게 들어오며 단추를 밀어내지 않게 한다
 const looksAt = m => m.item ? `<section class="looks" id="looks" aria-label="이렇게 생겼어요"${m.look === 2 ? ' data-wait' : ''}></section>` : '';
